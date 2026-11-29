@@ -132,11 +132,17 @@ def table_xlsx(*, title, lines, headers, rows, numeric=(), widths=None):
         for (cell,) in sheet.iter_rows(min_row=header_row + 1, min_col=index + 1,
                                        max_col=index + 1):
             cell.alignment = Alignment(horizontal="right")
-            if isinstance(cell.value, (int, float)) or hasattr(cell.value, "as_tuple"):
+            # A count (days, minutes, people) is a whole number: 1, not 1.00
+            # (2026-11-29); an amount keeps its two decimals.
+            if isinstance(cell.value, int) and not isinstance(cell.value, bool):
+                cell.number_format = "#,##0"
+            elif isinstance(cell.value, float) or hasattr(cell.value, "as_tuple"):
                 cell.number_format = "#,##0.00"
         sheet[f"{letter}{header_row}"].alignment = Alignment(horizontal="right")
     for index, heading in enumerate(headers, start=1):
         width = (widths or {}).get(index - 1) or max(12, min(40, len(str(heading)) + 6))
+        # Never narrower than its heading ("Late (min)" was cut to "ate (min)").
+        width = max(width, min(40, len(str(heading)) + 3))
         sheet.column_dimensions[get_column_letter(index)].width = width
     sheet.freeze_panes = f"A{header_row + 1}"
     buffer = io.BytesIO()

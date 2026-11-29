@@ -65,3 +65,17 @@ class HandSetDaysTests(ReportCase):
                          first=first, last=last)
         absent = self.clerk_row(self.rows("monthly-absent", **AUGUST))
         self.assertEqual(absent[4], self.absent_before)
+
+    def test_the_excel_counts_are_whole_numbers(self):
+        import io
+
+        from openpyxl import load_workbook
+
+        download = self.open("weekly-attendance", week_start="2026-08-08", format="xlsx")
+        sheet = load_workbook(io.BytesIO(download.content)).active
+        header = next(row for row in sheet.iter_rows() if row[0].value == "Employee ID")
+        present = [cell.column for cell in header if cell.value == "Present"][0]
+        row = sheet[header[0].row + 1]
+        cell = row[present - 1]
+        self.assertIsInstance(cell.value, int)
+        self.assertEqual(cell.number_format, "#,##0")

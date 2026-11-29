@@ -153,3 +153,22 @@ class BanglaInPdfTests(SimpleTestCase):
                                 blocks=[("", ["Mon"], [["1\n" + KI]])])
         self.assertIn(b"HindSiliguri", grid)
         self.assertNotIn(b"Helvetica", grid)
+
+
+class ExcelNumbersTests(SimpleTestCase):
+    """2026-11-29: a count is a whole number in Excel (1, not 1.00); an amount
+    keeps two decimals; a heading is never cut off."""
+
+    def test_counts_amounts_and_headings(self):
+        from decimal import Decimal
+
+        from openpyxl import load_workbook
+
+        content = exports.table_xlsx(
+            title="Weekly", lines=["Period"], headers=["Name", "Present", "Late (min)", "Salary"],
+            rows=[["Rahim", 1, 95, Decimal("30000.00")]], numeric=[1, 2, 3], widths={2: 6})
+        sheet = load_workbook(io.BytesIO(content)).active
+        row = [cell for cell in sheet[sheet.max_row]]
+        self.assertEqual([cell.value for cell in row], ["Rahim", 1, 95, 30000])
+        self.assertEqual([cell.number_format for cell in row[1:]], ["#,##0", "#,##0", "#,##0.00"])
+        self.assertGreaterEqual(sheet.column_dimensions["C"].width, len("Late (min)"))
