@@ -8,6 +8,7 @@ admin sees the people placed in their branches at the period's end.
 """
 
 import datetime
+from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
@@ -28,7 +29,7 @@ from common.tenant import use_company
 from employees.models import EmployeeCompensation
 from organization.models import Branch, Department
 from organization.views import _company_or_redirect
-from payroll import overrides, periods
+from payroll import overrides, overtime_overrides, periods
 from payroll.models import PayrollRun
 from payroll.services import period_records
 from payroll.views import _pay_choice
@@ -84,13 +85,18 @@ def _people(company_id, first, last, pay_group, branches, employee_ids=None):
         people.append({"employee": employee, "records": records, "placement": placement,
                        "scans": overrides.counts(records)})
     by_hand = overrides.active(company_id, first, last, [p["employee"].pk for p in people])
+    # Overtime hours set by hand for the period (2026-11-29), before or after generating.
+    overtime_by_hand = overtime_overrides.for_period(company_id, first, last, pay_group,
+                                                     [p["employee"].pk for p in people])
     bases = _bases(company_id, [p["employee"].pk for p in people], last)
     for person in people:
         person["override"] = by_hand.get(person["employee"].pk)
+        person["overtime"] = overtime_by_hand.get(person["employee"].pk)
         person["basis"] = bases.get(person["employee"].pk, "monthly")
         person["shown"] = _shown(person)
         scans = person["scans"]
-        person["need"] = bool(person["override"] or scans["incomplete"] or scans["half_day"] or scans["absent"])
+        person["need"] = bool(person["override"] or person["overtime"] or scans["incomplete"]
+                              or scans["half_day"] or scans["absent"])
     return people
 
 
@@ -147,9 +153,9 @@ def attendance_summary(request):
     if employee:
         people = [p for p in people if p["employee"].pk in employee]
     counts = {"all": len(people), "need": sum(1 for p in people if p["need"]),
-              "hand": sum(1 for p in people if p["override"])}
+              "hand": sum(1 for p in people if p["override"] or p["overtime"])}
     listed = [p for p in people if show == "all" or (show == "need" and p["need"])
-              or (show == "hand" and p["override"])]
+              or (show == "hand" and (p["override"] or p["overtime"]))]
     # Cells 0-11 are the columns, searched and sorted (the ID on its own,
     # sorted as a number, 2026-11-04); the rest feed the row.
     rows = []
@@ -163,6 +169,7 @@ def attendance_summary(request):
             Sortable(f"{shown['hours']:.2f}", shown["hours"]),
             "By hand" if p["override"] else "Scans", "",
             person.pk, scans, p["override"], p["basis"], person.public_id, person.full_name, code,
+            p["overtime"],
         ])
     # One cell per column on the page (12): the table's own requests - search,
     # sort, the next page - are answered with exactly those cells.
@@ -190,7 +197,35 @@ def _person_context(request, company_id, employee_id):
     return {**pay, "year": year, "month": month, "first": first, "last": last, "person": person,
             "history": overrides.history(company_id, employee_id, first, last), "locked": locked,
             "salary_state": state, "hourly": person["basis"] == "hourly",
-            "back": request.GET.get("back") or request.POST.get("back", "")}
+            "back": request.GET.get("back") or request.POST.get("back", ""),
+            **_overtime_context(request, company_id, person, first, last, pay["pay_group"])}
+
+
+def _overtime_context(request, company_id, person, first, last, pay_group):
+    """The panel's overtime hours (2026-11-29): what the scans pay under this
+    period's rules, what was set by hand, and whether this viewer may set it
+    (whoever may prepare salary in the person's branch)."""
+    from payroll.policy import rules_for
+    from payroll.services import salary_branches
+
+    rules = rules_for(company_id, first)
+    regular = day_off = 0
+    for record in person["records"]:
+        paid = rules.payable_overtime(getattr(record, "approved_overtime_minutes", 0))
+        if record.attendance_status in ("holiday", "weekly_off"):
+            day_off += paid
+        else:
+            regular += paid
+    _membership, branches = salary_branches(request.user, company_id, "salary.prepare")
+    return {
+        "ot_regular": regular / 60, "ot_day_off": day_off / 60, "ot_pays": rules.pays_overtime,
+        "ot_step": rules.overtime_step,
+        # The boxes step in whole blocks: 60 minutes -> 1, 30 -> 0.5, 15 -> 0.25.
+        "ot_step_hours": format((Decimal(rules.overtime_step) / 60).normalize(), "f") if rules.overtime_step else "0.01",
+        "ot_history": overtime_overrides.history_for_period(company_id, person["employee"].pk, first, last,
+                                                            pay_group),
+        "may_set_overtime": rules.pays_overtime and overrides.may(branches, person["placement"].branch_id),
+    }
 
 
 @login_required
@@ -238,6 +273,36 @@ def summary_save(request, employee_id):
     value = (f"{row.present_days} present days" if row.present_days is not None
              else f"{row.hours.normalize():f} hours")
     return fetch.saved(f"Saved: {value}. Generate the salary again to pay it.", _back(request, employee_id))
+
+
+@login_required
+@require_POST
+def summary_overtime(request, employee_id):
+    """Overtime hours for the period, set by hand - before or after the salary
+    is generated; ``action=revert`` goes back to the scans' overtime."""
+    company_id, bail = _company_or_redirect(request)
+    if bail:
+        return bail
+    revert = request.POST.get("action") == "revert"
+    try:
+        row = overtime_overrides.save_for_period(
+            actor=request.user, company_id=company_id, employee_id=employee_id, revert=revert,
+            hours=request.POST.get("ot_hours", ""), day_off_hours=request.POST.get("ot_day_off_hours") or 0,
+            reason=request.POST.get("ot_reason", "") or ("Back to the scans" if revert else ""),
+            **_period_args(company_id, request.POST))
+    except (ValidationError, PermissionDenied) as exc:
+        if isinstance(exc, PermissionDenied):
+            return fetch.refused(message=str(exc), status=403)
+        named = {"hours": "ot_hours", "day_off_hours": "ot_day_off_hours", "reason": "ot_reason"}
+        if hasattr(exc, "error_dict"):
+            exc = ValidationError({named.get(key, key): value for key, value in exc.error_dict.items()})
+        return fetch.refused_errors(exc)
+    if revert:
+        return fetch.saved("Overtime follows the scans again. Generate the salary (again) to pay it.",
+                           _back(request, employee_id))
+    return fetch.saved(f"Saved: {row.hours.normalize():f} overtime hours"
+                       + (f" and {row.day_off_hours.normalize():f} day-off hours" if row.day_off_hours else "")
+                       + ". Generating the salary pays them.", _back(request, employee_id))
 
 
 @login_required

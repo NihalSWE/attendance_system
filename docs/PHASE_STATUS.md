@@ -7330,3 +7330,14 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
   Changed days are marked: grid letter `P*` (legend "Set by hand", tooltip), status "Present (by hand)".
   The Overtime report still reads the stored days (overtime is in the scans). Hours set by hand (hourly pay)
   stay a salary total. Tests: `reports/tests_hand_set_days.py`.
+
+### Overtime hours on Attendance -> Summary, before generating — 2026-11-29
+
+- Manual overtime (cycle totals, `payroll.OvertimeOverride`) could only be entered on a generated draft
+  payslip (Salary -> Set overtime hours). Now the Summary's Change panel has **4 Overtime hours**: payable
+  overtime hours and holiday / weekly-off hours for the month or week, and a reason - before any salary
+  exists. `overtime_overrides.save_for_period` makes the salary period as generating would, refuses while
+  the salary waits for approval or is finalised, and needs "prepare salary" in the person's branch; the
+  payslip button and this panel edit the same entry (shared `_save`, same checks, blocks and history).
+  Generating pays them. The Summary row shows "OT 5 h"; "Changed by hand" counts them; "Back to the scans".
+- Tests: `payroll/tests_summary_overtime.py` (month, week, blocks, reason, lock, revert).
