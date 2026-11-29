@@ -7318,3 +7318,15 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
   at 1440px and 390px, no horizontal overflow. Existing business data was not regenerated.
 - Deploy: migrate, collectstatic, restart. Ensure the desired salary rules are effective at
   the target cycle's start, then regenerate open cycles. No new dependencies or environment keys.
+
+### Present days set by hand reach the reports — 2026-11-29
+
+- Attendance -> Summary "Change" (a number of present days for a salary month or week) used to change only
+  the salary: the Weekly report showed Parvez 6 x A while the summary and salary said 2 present.
+- `reports/builders.py records()` now loads the stored days, applies every active `DaysOverride` with the
+  salary's own `payroll.overrides.apply` on the period's days as `period_records` reads them (absent days
+  first, earliest first; the rest absent), and only then narrows by status - so Daily, Weekly, Monthly,
+  Customize, Absent, Late, Working hours and Less-than-full reports count exactly what the salary counts.
+  Changed days are marked: grid letter `P*` (legend "Set by hand", tooltip), status "Present (by hand)".
+  The Overtime report still reads the stored days (overtime is in the scans). Hours set by hand (hourly pay)
+  stay a salary total. Tests: `reports/tests_hand_set_days.py`.

@@ -31,13 +31,14 @@ CODES = {S.PRESENT: "P", S.HALF_DAY: "HD", S.ABSENT: "A", S.LEAVE: "LV",
          S.HOLIDAY: "H", S.WEEKLY_OFF: "W", S.INCOMPLETE: "IN", S.INACTIVE: "IA"}
 LEGEND = ("P present · LT present, came late · HD half day · A absent · LV leave · "
           "H holiday · W weekly off · IN incomplete (no check-out) · IA inactive · "
-          "blank: no record")
+          "* set by hand (Attendance -> Summary) · blank: no record")
 #: The grid's letters, their words and colours, for the page's legend.
 LEGEND_ITEMS = [
     ("P", "Present", "success"), ("LT", "Came late", "warning"), ("HD", "Half day", "warning"),
     ("A", "Absent", "danger"), ("LV", "Leave", "info"), ("H", "Holiday", "info"),
     ("W", "Weekly off", "neutral"), ("IN", "No check-out", "warning"),
     ("IA", "Inactive", "neutral"),
+    ("P*", "Set by hand", "success"),
 ]
 CODE_TONE = {code: tone for code, _words, tone in LEGEND_ITEMS}
 #: A status word -> its colour, for "status" cells (attendance and leave).
@@ -117,7 +118,15 @@ def code_of(record):
         return ""
     if record.attendance_status == S.PRESENT and record.late_minutes:
         return "LT"
-    return CODES.get(record.attendance_status, "?")
+    code = CODES.get(record.attendance_status, "?")
+    # Present days set by hand (Attendance -> Summary): marked, as the salary counts them.
+    return f"{code}*" if getattr(record, "by_hand", False) else code
+
+
+def status_of(record):
+    """The day's status in words; "(by hand)" when the present days were set by hand."""
+    words = record.get_attendance_status_display()
+    return f"{words} (by hand)" if getattr(record, "by_hand", False) else words
 
 
 def expected_minutes(record):
@@ -142,7 +151,65 @@ def _branch(record):
 
 
 def records(ctx, **where):
-    """The attendance days in the period and filters, brought up to date first."""
+    """The attendance days in the period and filters, brought up to date first,
+    with the present days set by hand applied as the salary applies them
+    (2026-11-29, ``with_hand_set_days``) - and only then narrowed by ``where``,
+    so an Absent or Late report sees the same days as the salary."""
+    days = with_hand_set_days(ctx, list(_stored(ctx)))
+    return [day for day in days if _matches(day, where)]
+
+
+#: The ``where`` the reports narrow days by, checked on each day.
+_WHERE = {
+    "attendance_status": lambda day, value: day.attendance_status == value,
+    "attendance_status__in": lambda day, value: day.attendance_status in value,
+    "late_minutes__gt": lambda day, value: (day.late_minutes or 0) > value,
+    "leave_day__isnull": lambda day, value: (getattr(day, "leave_day", None) is None) == value,
+}
+
+
+def _matches(day, where):
+    return all(_WHERE[key](day, value) for key, value in where.items())
+
+
+def with_hand_set_days(ctx, days):
+    """``days`` with every period's present days set by hand applied, exactly as
+    the salary does it (``payroll.overrides.apply`` on the period's days as the
+    salary reads them): the same days become present, absent ones first and
+    earliest first; the rest of the working days absent. A changed day is marked
+    ``by_hand``. Hours set by hand (hourly pay) change only the salary's total."""
+    from payroll import overrides
+    from payroll.models import DaysOverride
+    from payroll.services import period_records
+
+    if not days:
+        return days
+    f = ctx.filters
+    rows = list(DaysOverride.all_objects.filter(
+        company_id=ctx.company_id, status=DaysOverride.Status.ACTIVE, present_days__isnull=False,
+        start_date__lte=f.last, end_date__gte=f.first,
+        employee_id__in={day.employee_id for day in days}).select_related("pay_group"))
+    if not rows:
+        return days
+    periods = defaultdict(dict)
+    for row in rows:
+        periods[(row.start_date, row.end_date, row.pay_group)][row.employee_id] = row
+    changed = {}
+    for (first, last, pay_group), by_employee_id in periods.items():
+        found, _weekly = period_records(ctx.company_id, first, last, pay_group, employee_ids=list(by_employee_id))
+        for employee, own in found.items():
+            row = by_employee_id.get(employee.pk)
+            if row is None or not own:
+                continue
+            for before, after in zip(own, overrides.apply(own, row)):
+                if after.attendance_status != before.attendance_status:
+                    after.by_hand = True
+                    changed[(employee.pk, after.work_date)] = after
+    return [changed.get((day.employee_id, day.work_date), day) for day in days]
+
+
+def _stored(ctx):
+    """The attendance days as recorded, in the period and filters."""
     f = ctx.filters
     today = timezone.localdate()
     if f.first <= today:
@@ -151,7 +218,7 @@ def records(ctx, **where):
     queryset = access.scope(
         AttendanceRecord.objects.select_related(
             "employee", "branch", "shift", "employee_assignment__department",
-        ).filter(work_date__gte=f.first, work_date__lte=f.last, **where),
+        ).filter(work_date__gte=f.first, work_date__lte=f.last),
         ctx.scope,
     )
     if not ctx.include_hidden:
@@ -231,7 +298,7 @@ def person(record):
 
 def _day_row(ctx, record, with_date=False):
     return ([when(record.work_date)] if with_date else []) + person(record) + [
-        _branch(record), department(record), record.get_attendance_status_display(),
+        _branch(record), department(record), status_of(record),
         clock(record.first_in_at, ctx.zone), clock(record.last_out_at, ctx.zone),
         hm(record.worked_minutes), record.late_minutes or 0,
         record.early_out_minutes or 0, record.break_count or 0, hm(record.outside_minutes),
@@ -431,7 +498,7 @@ def short_hours(ctx):
         if expected and r.worked_minutes < expected:
             short += expected - r.worked_minutes
             rows.append([when(r.work_date)] + person(r) + [
-                _branch(r), r.get_attendance_status_display(), clock(r.first_in_at, ctx.zone),
+                _branch(r), status_of(r), clock(r.first_in_at, ctx.zone),
                 clock(r.last_out_at, ctx.zone), hm(expected), hm(r.worked_minutes),
                 hm(expected - r.worked_minutes)])
     return Result(columns=[Column("Date", weight=1.1)] + PERSON + [
@@ -456,7 +523,7 @@ def overtime(ctx):
               OvertimeDecision.Status.APPROVED: "Approved",
               OvertimeDecision.Status.REJECTED: "Rejected",
               ot.WAITING: "Waiting for a decision", ot.TOO_SHORT: "Too short to pay"}
-    days = list(records(ctx).filter(is_open=False).filter(ot.CANDIDATES)
+    days = list(_stored(ctx).filter(is_open=False).filter(ot.CANDIDATES)
                 .prefetch_related("sessions").distinct())
     decisions = {
         (d.employee_id, d.work_date): d
