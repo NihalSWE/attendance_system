@@ -87,8 +87,60 @@
     {% endif %}
 {% endif %}
 
+{# Overtime hours for the period, set by hand (2026-11-29): before or after the salary is generated. #}
+<section class="summary__section" id="summary-overtime">
+    <h3 class="summary__section-title"><span class="summary__step">4</span> Overtime hours</h3>
+    {% with current=person.overtime %}
+        <p class="ui-muted">By the scans, under this period's rules: <strong>{{ ot_regular|floatformat:"-2" }} h</strong> overtime{% if ot_day_off %}, <strong>{{ ot_day_off|floatformat:"-2" }} h</strong> on holidays / weekly offs{% endif %}.</p>
+        {% if current %}<div class="ui-message ui-message--info">The salary pays <strong>{{ current.hours|floatformat:"-2" }} h</strong> overtime{% if current.day_off_hours %} + <strong>{{ current.day_off_hours|floatformat:"-2" }} h</strong> on days off{% endif %}, set by hand: “{{ current.reason }}”.</div>{% endif %}
+        {% if not ot_pays %}
+            <p class="ui-muted">Overtime is not paid under this period's salary rules.</p>
+        {% elif locked %}
+            <p class="ui-muted">The salary is {{ salary_state|lower }}: overtime cannot be changed now.</p>
+        {% elif may_set_overtime %}
+            <form method="post" action="{% url 'payroll:attendance_summary_overtime' employee.pk %}" data-fetch novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="back" value="{{ back }}">
+                <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+                {% if pay_group %}<input type="hidden" name="group" value="{{ pay_group.pk }}"><input type="hidden" name="week" value="{{ week_first|date:'Y-m-d' }}">{% endif %}
+                <div class="grid grid--2">
+                    <div class="field">
+                        <label class="field__label" for="sum-ot-hours">Overtime hours <span class="field__req">*</span></label>
+                        <input class="input" id="sum-ot-hours" name="ot_hours" type="number" min="0" step="{{ ot_step_hours }}" inputmode="decimal" value="{% if current %}{{ current.hours|floatformat:'-2' }}{% else %}{{ ot_regular|floatformat:'-2' }}{% endif %}">
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="sum-ot-dayoff">Holiday / weekly-off hours</label>
+                        <input class="input" id="sum-ot-dayoff" name="ot_day_off_hours" type="number" min="0" step="{{ ot_step_hours }}" inputmode="decimal" value="{% if current %}{{ current.day_off_hours|floatformat:'-2' }}{% else %}{{ ot_day_off|floatformat:'-2' }}{% endif %}">
+                    </div>
+                </div>
+                <span class="field__help">Payable hours for the whole {% if pay_group %}week{% else %}month{% endif %}{% if ot_step %}, in {{ ot_step }}-minute blocks{% endif %}. They replace the scans' overtime in the salary; 0 pays none.</span>
+                <div class="field">
+                    <label class="field__label" for="sum-ot-reason">Reason <span class="field__req">*</span></label>
+                    <input class="input" id="sum-ot-reason" name="ot_reason" maxlength="255" placeholder="Supervisor's overtime register">
+                </div>
+                <div class="summary__actions">
+                    <button class="ui-btn ui-btn--main" type="submit">{% include "ui/icon.html" with name="check" %} Save overtime</button>
+                    {% if current %}<button class="ui-btn ui-btn--danger" type="submit" name="action" value="revert" formnovalidate>{% include "ui/icon.html" with name="history" %} Back to the scans</button>{% endif %}
+                </div>
+            </form>
+        {% else %}
+            <p class="ui-muted">Overtime hours are set by whoever prepares salary in this person's branch.</p>
+        {% endif %}
+        {% if ot_history %}
+            <ol class="summary__history">
+                {% for row in ot_history %}
+                    <li class="summary__history-item is-{{ row.status }}">
+                        <p><strong>{{ row.hours|floatformat:"-2" }} h overtime{% if row.day_off_hours %} + {{ row.day_off_hours|floatformat:"-2" }} h on days off{% endif %}</strong> <span class="ui-chip{% if row.status == 'active' %} ui-chip--info{% endif %}">{{ row.get_status_display }}</span></p>
+                        <p class="ui-muted">{{ row.created_at|date:"d M Y, H:i" }} · {{ row.created_by.get_full_name|default:row.created_by.email }} · “{{ row.reason }}”</p>
+                    </li>
+                {% endfor %}
+            </ol>
+        {% endif %}
+    {% endwith %}
+</section>
+
 <section class="summary__section">
-    <h3 class="summary__section-title"><span class="summary__step">4</span> History</h3>
+    <h3 class="summary__section-title"><span class="summary__step">5</span> History</h3>
     {% if history %}
         <ol class="summary__history">
             {% for row in history %}

@@ -2,7 +2,7 @@
 
 from decimal import Decimal, InvalidOperation
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
@@ -80,6 +80,7 @@ def validate_for_generation(row, employee, records, rules, last):
 
 @transaction.atomic
 def save(*, actor, company_id, record_id, hours=None, day_off_hours=0, reason="", revert=False):
+    """From a draft payslip (Salary by month/week -> Set overtime hours)."""
     from organization.services import require_company_membership
 
     record = record_for(actor, company_id, record_id)
@@ -88,14 +89,71 @@ def save(*, actor, company_id, record_id, hours=None, day_off_hours=0, reason=""
         run = PayrollRun.objects.select_for_update().get(pk=record.payroll_run_id)
         if run.status != PayrollRun.Status.DRAFT:
             raise ValidationError("Overtime hours can only change while this salary cycle is a draft.")
-        period = run.payroll_period
-        if GenerateJob.objects.filter(status=GenerateJob.Status.RUNNING, pay_group=run.pay_group,
+    return _save(actor, membership, company_id, record.employee, run.payroll_period, run.pay_group,
+                 hours, day_off_hours, reason, revert)
+
+
+@transaction.atomic
+def save_for_period(*, actor, company_id, employee_id, first, last, pay_group=None, hours=None,
+                    day_off_hours=0, reason="", revert=False):
+    """Before any salary exists (Attendance -> Summary, 2026-11-29): the same
+    cycle totals, for one person's salary month or week. The salary period is
+    made as generating would make it, so generating later finds them; while
+    the salary waits for approval or is finalised nothing changes. Who: whoever
+    may prepare salary in the branch the person is placed in at the period's end."""
+    from access_control.branch_access import ALL_BRANCHES
+    from payroll import paygroups, periods
+    from payroll.models import PayrollPeriod
+    from payroll.services import period_records, salary_branches
+
+    membership, branches = salary_branches(actor, company_id, "salary.prepare")
+    found, _weekly = period_records(company_id, first, last, pay_group, employee_ids=[employee_id])
+    employee, days = next(((e, d) for e, d in found.items() if d), (None, None))
+    if employee is None:
+        raise ValidationError("This person has no attendance days in this period.")
+    if branches is not ALL_BRANCHES and days[-1].employee_assignment.branch_id not in branches:
+        raise PermissionDenied("Overtime hours are set by whoever may prepare salary in this person's branch.")
+    with use_company(company_id):
+        runs = PayrollRun.objects.select_for_update().filter(
+            payroll_period__start_date=first, payroll_period__end_date=last, pay_group=pay_group)
+        if runs.exclude(status=PayrollRun.Status.DRAFT).exists():
+            raise ValidationError("This period's salary waits for approval or is finalised: send it back "
+                                  "or undo finalise first.")
+        name = paygroups.week_name(first, last) if pay_group else periods.name(last.year, last.month)
+        period, _ = PayrollPeriod.objects.get_or_create(
+            company=membership.company, start_date=first, end_date=last,
+            defaults={"name": name, "created_by": actor, "updated_by": actor})
+    return _save(actor, membership, company_id, employee, period, pay_group, hours, day_off_hours, reason, revert)
+
+
+def for_period(company_id, first, last, pay_group=None, employee_ids=None):
+    """``{employee_id: OvertimeOverride}`` in force for the salary period with these dates."""
+    from payroll.models import PayrollPeriod
+
+    with use_company(company_id):
+        period = PayrollPeriod.objects.filter(start_date=first, end_date=last).first()
+    return active(company_id, period, pay_group, employee_ids) if period else {}
+
+
+def history_for_period(company_id, employee_id, first, last, pay_group=None):
+    from payroll.models import PayrollPeriod
+
+    with use_company(company_id):
+        return list(OvertimeOverride.objects.select_related("created_by").filter(
+            employee_id=employee_id, payroll_period__start_date=first, payroll_period__end_date=last,
+            pay_group=pay_group))
+
+
+def _save(actor, membership, company_id, employee, period, pay_group, hours, day_off_hours, reason, revert):
+    """The cycle totals for one person and period: checked, kept with history."""
+    with use_company(company_id):
+        if GenerateJob.objects.filter(status=GenerateJob.Status.RUNNING, pay_group=pay_group,
                                       year=period.end_date.year, month=period.end_date.month).exists():
             raise ValidationError("Salary is being generated. Wait until it finishes before changing overtime.")
         reason = (reason or "").strip()
         if not reason or len(reason) > 255:
             raise ValidationError({"reason": "Give a reason of 1 to 255 characters."})
-        before = active(company_id, period, run.pay_group, [record.employee_id]).get(record.employee_id)
+        before = active(company_id, period, pay_group, [employee.pk]).get(employee.pk)
         values = {}
         if revert:
             if before is None:
@@ -104,7 +162,7 @@ def save(*, actor, company_id, record_id, hours=None, day_off_hours=0, reason=""
             rules = rules_for(company_id, period.start_date)
             if not rules.pays_overtime:
                 raise ValidationError("Overtime pay is disabled for this salary cycle.")
-            if record.employee.no_overtime_from and record.employee.no_overtime_from <= period.end_date:
+            if employee.no_overtime_from and employee.no_overtime_from <= period.end_date:
                 raise ValidationError("Overtime is disallowed for this employee during this cycle. Use daily decisions for earlier eligible days.")
             limit = Decimal((period.end_date - period.start_date).days + 1) * 24
             values = {"hours": _hours(hours, "hours", limit, rules.overtime_step),
@@ -117,8 +175,8 @@ def save(*, actor, company_id, record_id, hours=None, day_off_hours=0, reason=""
             before.ended_by, before.ended_at, before.updated_by = actor, timezone.now(), actor
             before.save(update_fields=["status", "ended_by", "ended_at", "updated_by", "updated_at"])
         row = before if revert else OvertimeOverride.objects.create(
-            company_id=company_id, employee_id=record.employee_id, payroll_period=period,
-            pay_group=run.pay_group, reason=reason, created_by=actor, updated_by=actor, **values)
+            company_id=company_id, employee_id=employee.pk, payroll_period=period,
+            pay_group=pay_group, reason=reason, created_by=actor, updated_by=actor, **values)
         record_company_event(actor=actor, membership=membership, company=membership.company,
                              action="payroll.overtime_override.reverted" if revert else "payroll.overtime_override.set",
                              obj=row, before=before_snapshot or {},

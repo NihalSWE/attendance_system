@@ -105,7 +105,7 @@
                             <td class="numeric">{{ row.7 }}</td>
                             <td class="numeric">{{ row.8 }}</td>
                             <td class="numeric">{% if row.14 and row.14.hours is not None %}<span class="summary__was" title="By the scans">{{ row.13.hours }}</span> <strong>{{ row.9 }}</strong>{% else %}{{ row.9 }}{% endif %}</td>
-                            <td>{% if row.14 %}<span class="ui-chip ui-chip--info" title="By {{ row.14.created_by.get_full_name|default:row.14.created_by.email }}, {{ row.14.created_at|date:'d M Y H:i' }}: {{ row.14.reason }}">By hand</span>{% else %}<span class="ui-chip">Scans</span>{% endif %}</td>
+                            <td>{% if row.14 %}<span class="ui-chip ui-chip--info" title="By {{ row.14.created_by.get_full_name|default:row.14.created_by.email }}, {{ row.14.created_at|date:'d M Y H:i' }}: {{ row.14.reason }}">By hand</span>{% elif not row.19 %}<span class="ui-chip">Scans</span>{% endif %}{% if row.19 %} <span class="ui-chip ui-chip--info" title="Overtime set by hand: {{ row.19.hours|floatformat:'-2' }} h{% if row.19.day_off_hours %} + {{ row.19.day_off_hours|floatformat:'-2' }} h on days off{% endif %}. {{ row.19.reason }}">OT {{ row.19.hours|floatformat:"-2" }} h</span>{% endif %}</td>
                             <td><button class="ui-btn ui-btn--sm" type="button" data-summary-open="{% url 'payroll:attendance_summary_person' row.12 %}?{{ query }}">{% include "ui/icon.html" with name="edit" small=True %} {% if locked %}See{% else %}Change{% endif %}</button></td>
                         </tr>
                     {% empty %}

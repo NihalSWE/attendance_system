@@ -21,6 +21,8 @@ urlpatterns = [
          name="attendance_summary_person"),
     path("attendance-summary/<int:employee_id>/save/", summary_views.summary_save,
          name="attendance_summary_save"),
+    path("attendance-summary/<int:employee_id>/overtime/", summary_views.summary_overtime,
+         name="attendance_summary_overtime"),
     path("attendance-summary/<int:employee_id>/revert/", summary_views.summary_revert,
          name="attendance_summary_revert"),
     path("components/", views.component_list, name="component_list"),

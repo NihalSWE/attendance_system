@@ -117,6 +117,8 @@ BRANCH_PAGES = {
     "payroll:attendance_summary_person": "attendance.fix",
     "payroll:attendance_summary_save": "attendance.fix",
     "payroll:attendance_summary_revert": "attendance.fix",
+    # Overtime hours are pay: the service also asks for "prepare salary" in the branch.
+    "payroll:attendance_summary_overtime": "attendance.fix",
     "attendance:attendance_day_fix": "attendance.fix",
     "attendance:attendance_correction_withdraw": "attendance.fix",
     # N11: missed scans employees report, for whoever may fix the day's branch.
