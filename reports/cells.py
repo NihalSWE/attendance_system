@@ -25,6 +25,7 @@ class Cell:
 
 
 def _tone(text):
+    text = text.removesuffix(" (by hand)")
     if text in STATUS_TONE:
         return STATUS_TONE[text]
     for prefix, tone in _PREFIX_TONE:
@@ -45,8 +46,11 @@ def cell(value, column):
         css = "report-day" + (" report-day--today" if column.today else "")
         if not text:
             return Cell(_NO_DAY, css)
+        by_hand = text.endswith("*")
         return Cell(format_html('<span class="report-code report-code--{}" title="{}">{}</span>',
-                                CODE_TONE.get(text, "neutral"), text, text), css)
+                                CODE_TONE.get(text.rstrip("*"), "neutral"),
+                                f"{text.rstrip('*')}, set by hand on Attendance > Summary" if by_hand else text,
+                                text), css)
     if kind in ("number", "duration", "clock") and text in _ZERO:
         return Cell(_EMPTY, numeric)
     return Cell(format_html("{}", text), f"{numeric} mono".strip() if kind else numeric)
