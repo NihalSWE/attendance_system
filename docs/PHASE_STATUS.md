@@ -7369,3 +7369,19 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
 - Codes (`payroll.SalarySheetNumber`): prefix-YYMM-running number, given on the first download of that
   period + pay group + department and kept for reprints. Migration **payroll 0019**.
 - Tests: `payroll/tests_salary_sheet.py`; `tests_salary_page`, `tests_salary_overtime_columns` updated.
+
+### People placed late, counted in earlier periods (Sojib 100003) — 2026-12-01
+
+- Attendance days are built only while someone has a placement, so a person placed (or added) after they started
+  had no days in earlier weeks/months: missing from Attendance -> Summary, present days not settable, not paid.
+- Summary (an open period) now shows **"Placed after this week/month began (N)"**: pick the person (Select2;
+  "scanned in this period" / "joined ..." marked, those first), a **Count them from** date (default: the
+  period's first day), **Add to this period**. `payroll/late_placed.py count_from` moves back, audited
+  ("employee.counted_from"): the joining date (when later), the **first** placement, the first salary row
+  (only for someone who may prepare salary; otherwise the message says who must), and their own weekly pay
+  group row (to that week's first day). Attendance is rebuilt from the date: no scans = absent; then Change
+  sets the present days as for anyone else, and generating pays them.
+- Refused: a date on/after the placement, a future date, a date inside a finalised salary of their kind.
+  Offered only people of the page's kind (weekly group or Monthly staff, as when placed), in the viewer's
+  branches; not on a period waiting for approval or finalised.
+- Tests: `payroll/tests_late_placed.py`. No migration.

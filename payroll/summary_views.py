@@ -29,7 +29,7 @@ from common.tenant import use_company
 from employees.models import EmployeeCompensation
 from organization.models import Branch, Department
 from organization.views import _company_or_redirect
-from payroll import overrides, overtime_overrides, periods
+from payroll import late_placed, overrides, overtime_overrides, periods
 from payroll.models import PayrollRun
 from payroll.services import period_records
 from payroll.views import _pay_choice
@@ -175,6 +175,8 @@ def attendance_summary(request):
     # sort, the next page - are answered with exactly those cells.
     page = paginate_rows(request, rows, columns=12)
     state, tone, locked = _salary_state(company_id, first, last, pay["pay_group"])
+    # People placed after the period began (2026-12-01): added to it from a date.
+    late = [] if locked else late_placed.candidates(company_id, first, last, pay["pay_group"], branches)
     return render(request, "payroll/attendance_summary.html", {
         **month_context(year, month), **pay, "first": first, "last": last, "page": page,
         "counts": counts, "show": show, "shows": SHOW, "branches": branch_list,
@@ -182,7 +184,7 @@ def attendance_summary(request):
         "employees": choosable, "employee": employee,
         "salary_state": state, "salary_tone": tone, "locked": locked,
         "changed": request.GET.get("changed", ""), "query": _query(request),
-        "people": len(people),
+        "people": len(people), "late": late,
     })
 
 
@@ -303,6 +305,38 @@ def summary_overtime(request, employee_id):
     return fetch.saved(f"Saved: {row.hours.normalize():f} overtime hours"
                        + (f" and {row.day_off_hours.normalize():f} day-off hours" if row.day_off_hours else "")
                        + ". Generating the salary pays them.", _back(request, employee_id))
+
+
+@login_required
+@require_POST
+def summary_count_from(request):
+    """Count someone placed later from an earlier date (``payroll.late_placed``)."""
+    company_id, bail = _company_or_redirect(request)
+    if bail:
+        return bail
+    raw = request.POST.get("employee", "")
+    if not raw.isdigit():
+        return fetch.refused_errors(ValidationError({"employee": "Choose who to add."}))
+    employee_id = int(raw)
+    try:
+        moved = late_placed.count_from(actor=request.user, company_id=company_id, employee_id=employee_id,
+                                       day=request.POST.get("count_from", ""))
+    except (ValidationError, PermissionDenied) as exc:
+        if isinstance(exc, PermissionDenied):
+            return fetch.refused(message=str(exc), status=403)
+        return fetch.refused_errors(exc)
+    day = request.POST.get("count_from")
+    message = f"Counted from {datetime.date.fromisoformat(day):%d %b %Y}: days with no scans are absent - " \
+              "set their present days with Change."
+    if moved["joining_date"] is not None:
+        message += " Their joining date moved to that day too."
+    if moved["salary_left"]:
+        message += (f" Their salary still starts {moved['salary_left']:%d %b %Y}: someone who prepares "
+                    "salary must move it on their employee page.")
+    back = _back(request, employee_id)
+    # Show everybody, so the person just added is on the page.
+    back = "&".join(part for part in back.split("&") if not part.startswith("show=")) + "&show=all"
+    return fetch.saved(message, back)
 
 
 @login_required
