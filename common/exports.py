@@ -100,6 +100,17 @@ def _cell_text(value):
 # --- Excel -----------------------------------------------------------------
 
 
+def sheet_title(title):
+    """A name Excel accepts for a sheet tab (2026-12-01): none of : \\ / ? * [ ],
+    at most 31 characters. A weekly salary's title "Weekly: Week 21 Nov - 27 Nov"
+    kept its colon and the download failed."""
+    import re
+
+    cleaned = re.sub(r"[:\\/?*\[\]]", " ", str(title))
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()[:31].strip().strip("'")
+    return cleaned or "Sheet"
+
+
 def table_xlsx(*, title, lines, headers, rows, numeric=(), widths=None):
     """One sheet: the title and the filter lines, a blank row, then the table.
 
@@ -113,7 +124,7 @@ def table_xlsx(*, title, lines, headers, rows, numeric=(), widths=None):
 
     book = Workbook()
     sheet = book.active
-    sheet.title = title[:31]
+    sheet.title = sheet_title(title)
     sheet.append([title])
     sheet["A1"].font = Font(bold=True, size=13)
     for line in lines:
