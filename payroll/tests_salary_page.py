@@ -2,15 +2,18 @@
 
 import datetime
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.urls import reverse
 
 from auditlog.models import AuditLog
 from common.tenant import use_company
 from common.tests_exports import pdf_text
-from employees.models import Employee
+from employees.models import Employee, EmployeeInactivePeriod
 from employees.services import create_employee
 from organization.catalogue import adopt_department, adopt_designation
+from organization.employee_detail_services import company_today
+from payroll.models import PayrollRecord
 from payroll.services import generate_payroll
 from payroll.tests_overtime import OvertimeBase
 
@@ -69,13 +72,22 @@ class SalaryPageTests(OvertimeBase):
         Employee.all_objects.filter(company=self.company, first_name="Karim").update(
             employment_status=Employee.EmploymentStatus.RESIGNED,
         )
-        Employee.all_objects.filter(pk=self.employee.pk).update(employment_status=Employee.EmploymentStatus.PROBATION)
+        with use_company(self.company):
+            PayrollRecord.objects.filter(employee=self.employee).update(
+                gross_earnings=100, total_deductions=10, net_pay=90,
+            )
+            PayrollRecord.objects.filter(employee__first_name="Karim").update(
+                gross_earnings=300, total_deductions=20, net_pay=280,
+            )
 
         page = self.client.get(self.page, AUGUST)
         self.assertContains(page, "Show inactive employees")
         self.assertContains(page, "Rahim")
         self.assertNotContains(page, "Karim")
         self.assertEqual(page.context["totals"]["employees"], 1)
+        self.assertEqual([page.context["totals"][key] for key in ("gross", "deductions", "net")], [100, 10, 90])
+        [department] = page.context["by_department"]
+        self.assertEqual((department["name"], department["net"]), ("Software", 90))
 
         filters = {**AUGUST, "department": self.sewing.pk, "view": "departments"}
         page = self.client.get(self.page, {**filters, "employees": "inactive"})
@@ -83,11 +95,36 @@ class SalaryPageTests(OvertimeBase):
         self.assertContains(page, "Karim")
         self.assertNotContains(page, "Rahim")
         self.assertEqual(page.context["totals"]["employees"], 1)
+        self.assertEqual([page.context["totals"][key] for key in ("gross", "deductions", "net")], [300, 20, 280])
         self.assertContains(page, f"department={self.sewing.pk}&amp;view=departments")
         self.assertEqual(self.client.get(self.page, filters).context["totals"]["employees"], 0)
 
         download = self.client.get(self.page, {**AUGUST, "format": "pdf"})
         self.assertIn("Karim", pdf_text(download.content))
+
+    def test_only_active_status_and_no_current_inactive_period(self):
+        company_day = company_today(self.company)
+        with use_company(self.company):
+            Employee.objects.filter(pk=self.employee.pk).update(employment_status=Employee.EmploymentStatus.PROBATION)
+            karim = Employee.objects.get(first_name="Karim")
+            inactive = EmployeeInactivePeriod.objects.create(
+                company=self.company, employee=karim, reason="Scheduled inactivity",
+                start_date=company_day, end_date=company_day,
+            )
+        with patch("organization.employee_inactive.apply_due_hourly"):
+            page = self.client.get(self.page, AUGUST)
+            self.assertEqual(page.context["totals"]["employees"], 0)
+            page = self.client.get(self.page, {**AUGUST, "employees": "inactive"})
+            self.assertContains(page, "Karim")
+            self.assertContains(page, "Rahim")
+
+            EmployeeInactivePeriod.all_objects.filter(pk=inactive.pk).update(
+                start_date=company_day - datetime.timedelta(days=1),
+                end_date=company_day - datetime.timedelta(days=1),
+            )
+            page = self.client.get(self.page, AUGUST)
+            self.assertContains(page, "Karim")
+            self.assertNotContains(page, "Rahim")
 
 
 class WeeklyTableTests(SalaryPageTests.__mro__[1]):
@@ -121,6 +158,8 @@ class WeeklyTableTests(SalaryPageTests.__mro__[1]):
         Employee.all_objects.filter(pk=self.employee.pk).update(employment_status=Employee.EmploymentStatus.SUSPENDED)
         page = self.client.get(reverse("payroll:payroll_home"), week)
         self.assertNotContains(page, "Rahim")
+        self.assertEqual(page.context["totals"]["employees"], 0)
+        self.assertIsNone(page.context["totals"]["net"])
         self.assertContains(page, f"group={group.pk}&amp;week=2026-08-08&amp;view=people&amp;employees=inactive")
         page = self.client.get(reverse("payroll:payroll_home"), {**week, "employees": "inactive"})
         self.assertContains(page, "Rahim")

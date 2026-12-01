@@ -27,13 +27,14 @@ from attendance.views import MONTHS, month_context, read_month
 from common.exceptions import NotInThisCompany
 from common.forms import StyledFormMixin, apply_service_errors
 from common.tenant import use_company
-from employees.models import Employee
+from employees.models import Employee, EmployeeInactivePeriod
 from organization.services import (
     STRUCTURE_ROLES,
     require_structure_manager,
 )
 from common import exports
 from common.choices import ActiveStatus
+from organization.employee_detail_services import company_today
 from organization.models import Branch, Department
 from organization.views import _company_or_redirect
 from payroll import generate_jobs, overtime, overtime_overrides, paygroups, penalties, periods, policy
@@ -123,9 +124,13 @@ def payroll_home(request):
         # The roster switch is for browsing; checks on the run still use the
         # authorized employees in the selected branches and departments.
         shown_ids = list(shown.values_list("employee_id", flat=True))
-        working = Q(employee__employment_status__in=(
-            Employee.EmploymentStatus.ACTIVE, Employee.EmploymentStatus.PROBATION,
-        ))
+        today = company_today(membership.company)
+        inactive_now = EmployeeInactivePeriod.objects.filter(
+            employee_id=OuterRef("employee_id"),
+            status=EmployeeInactivePeriod.Status.ACTIVE,
+            start_date__lte=today,
+        ).filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
+        working = Q(employee__employment_status=Employee.EmploymentStatus.ACTIVE) & ~Exists(inactive_now)
         shown = shown.exclude(working) if show_inactive else shown.filter(working)
         totals = shown.aggregate(employees=Count("pk"), gross=Sum("gross_earnings"),
                                  deductions=Sum("total_deductions"), net=Sum("net_pay"))
