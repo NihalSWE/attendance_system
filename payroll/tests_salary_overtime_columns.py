@@ -8,7 +8,7 @@ from decimal import Decimal
 from django.urls import reverse
 
 from common.tenant import use_company
-from common.tests_exports import xlsx_table
+from payroll.tests_salary_sheet import salary_sheets
 from payroll.services import generate_payroll
 from payroll.tests_overtime import OvertimeBase
 
@@ -51,7 +51,7 @@ class OvertimeColumnTests(OvertimeBase):
         [group] = page.context["by_department"]
         self.assertEqual((group["ot_hours"], group["ot_pay"]), (self.hours, self.pay))
         reply = self.client.get(self.url, {**AUGUST, "format": "xlsx"})
-        _lines, headers, rows = xlsx_table(reply.content)
-        self.assertEqual(headers[7:9], ["OT hours", "OT pay"])
-        person = dict(zip(headers, rows[0]))
-        self.assertEqual((Decimal(str(person["OT hours"])), Decimal(str(person["OT pay"]))), (self.hours, self.pay))
+        [sheet] = salary_sheets(reply.content)
+        person = dict(zip(sheet["headers"], sheet["rows"][0]))
+        self.assertEqual((Decimal(str(person["OT Hour"])), Decimal(str(person["OT Amount"]))),
+                         (self.hours, self.pay))

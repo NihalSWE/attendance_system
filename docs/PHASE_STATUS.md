@@ -7350,3 +7350,22 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
   their department's default, else the company shift. Ids not offered are ignored. Clear resets them.
 - The Excel / PDF downloads use the same filters and name them in the header line ("Department: Software").
 - Tests: `base_template/tests_employee_filters.py`.
+
+### Salary sheet in the client's layout, with the company's own pad — 2026-12-01
+
+- Salary by month -> **Salary sheet (Excel)** / **Salary sheet (PDF)** (were "Excel/PDF by department") now print
+  the client's "Weekly Wage" sheet, one per department (one Excel tab each): logo, company line, address line,
+  title, "From .. To ..", "Wage Code : WW-2611-000021", "Department : ..."; columns SL, Employee Code, Name,
+  Working Day, Daily Wage ("Salary" for monthly staff), Total Wage, OT Hour, OT Rate, OT Amount, Total Amount,
+  Penalty, Net Payable, Remarks, Signature; a Total row (wage and money only), "Amount In Words", the signature
+  lines, and "Page 1 OF 2" counted per department. Landscape A4. `payroll/salary_sheet.py`.
+  - Working Day: daily pay = paid days (DAYS + PAID_OFF); otherwise days worked (half day = 0.5).
+  - Total Wage = gross - overtime; Total Amount = gross; Penalty = all deductions; Net Payable = net.
+  - OT Rate: the payslip's overtime rate; with no overtime, a day's pay / shift hours x overtime multiplier.
+- **Salary -> Salary sheet** (owner / admin; also "Sheet layout" beside the downloads): the "pad" -
+  `payroll.SalarySheetPad`: show a logo, own logo (PNG/JPG; empty = company profile logo), company line
+  (empty = company name), second line (empty = profile address), weekly / monthly title, code label and prefix
+  (empty prefix = no code), signature lines (one per line, up to 8, empty = none). Preview on the page.
+- Codes (`payroll.SalarySheetNumber`): prefix-YYMM-running number, given on the first download of that
+  period + pay group + department and kept for reprints. Migration **payroll 0019**.
+- Tests: `payroll/tests_salary_sheet.py`; `tests_salary_page`, `tests_salary_overtime_columns` updated.

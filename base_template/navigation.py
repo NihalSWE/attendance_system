@@ -110,6 +110,8 @@ COMPANY_MENUS = (
              "payroll:payroll_submit", "payroll:payroll_finalise", "payroll:payroll_return",
              "payroll:payroll_reopen", "payroll:cycle_overtime", salary=True),
         item("Salary settings", "payroll:salary_settings", manage=True),
+        # The printed sheet's logo, heading, titles, code and signatures (2026-12-01).
+        item("Salary sheet", "payroll:salary_sheet_settings", manage=True),
         # Who is paid weekly (2026-10-25).
         item("Pay groups", "payroll:pay_groups", manage=True),
         item("Penalty rules", "payroll:salary_settings", "payroll:penalty_rule_create",

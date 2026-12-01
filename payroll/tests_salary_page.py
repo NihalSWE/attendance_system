@@ -51,11 +51,13 @@ class SalaryPageTests(OvertimeBase):
         self.assertContains(page, "Submit August for approval")
         self.assertContains(page, "Salary settings")
 
-    def test_the_download_has_a_subtotal_per_department(self):
+    def test_the_download_is_a_salary_sheet_per_department(self):
+        # 2026-12-01: the client's layout (payroll/tests_salary_sheet.py has the detail).
         reply = self.client.get(self.page, {**AUGUST, "format": "pdf"})
         self.assertEqual(reply["Content-Type"], "application/pdf")
         text = pdf_text(reply.content)
-        for words in ("Salary by department", "Sewing: subtotal", "Software: subtotal", "Total"):
+        for words in ("Monthly Salary", "Department", "Sewing", "Software", "Total", "Amount In Words",
+                      "Page 1 OF 1"):
             self.assertIn(words, text)
         reply = self.client.get(self.page, {**AUGUST, "format": "xlsx"})
         self.assertIn("spreadsheet", reply["Content-Type"])

@@ -125,7 +125,7 @@ def payroll_home(request):
         totals["ot_pay"] = sum((group["ot_pay"] for group in by_department), Decimal("0"))
         currency = shown.values_list("currency", flat=True).first() or ""
         if request.GET.get("format") in (exports.XLSX, exports.PDF) and run:
-            return _salary_download(request, membership, run, pay, by_department, totals, currency)
+            return _salary_download(request, membership, run, pay, by_department, totals, year, month)
         records = paginate(request,
             _with_overtime(shown).select_related("employee", "employee_assignment_at_period_end__department")
             .annotate(table_rate=Cast(KT("calculation_snapshot__base_rate"), DecimalField(max_digits=18, decimal_places=2)),
@@ -268,12 +268,11 @@ def _by_department(shown):
     return sorted(groups.values(), key=lambda group: (group["name"].casefold(), group["branch"]))
 
 
-SALARY_HEADERS = ["Department", "Employee", "Employee ID", "Pay basis", "Present", "Half day", "Absent",
-                  "OT hours", "OT pay", "Gross", "Deductions", "Net pay"]
+def _salary_download(request, membership, run, pay, by_department, totals, year, month):
+    """The salary sheet in the client's layout (2026-12-01): one sheet per
+    department, under the company's pad (``payroll.salary_sheet``)."""
+    from payroll import salary_sheet
 
-
-def _salary_download(request, membership, run, pay, by_department, totals, currency):
-    """The period's salary by department, a subtotal after each, then the total."""
     fmt = request.GET["format"]
     try:
         exports.check_size(totals["employees"] + 2 * len(by_department) + 1, fmt)
@@ -282,39 +281,19 @@ def _salary_download(request, membership, run, pay, by_department, totals, curre
         query = request.GET.copy()
         query.pop("format", None)
         return redirect(f"{request.path}?{query.urlencode()}")
-    rows = []
-    for group in by_department:
-        for record in group["records"]:
-            snapshot = record.calculation_snapshot or {}
-            counts = snapshot.get("counts") or {}
-            placement = record.employee_assignment_at_period_end
-            rows.append([group["name"], record.employee.full_name, placement.employee_code if placement else "",
-                         snapshot.get("pay_basis", "").capitalize(),
-                         counts.get("present", 0), counts.get("half_day", 0), counts.get("absent", 0),
-                         record.table_ot_hours, record.table_ot_pay,
-                         record.gross_earnings, record.total_deductions, record.net_pay])
-        rows.append([f"{group['name']}: subtotal", f"{group['people']} people", "", "", "", "", "",
-                     group["ot_hours"], group["ot_pay"], group["gross"], group["deductions"], group["net"]])
-    rows.append(["Total", f"{totals['employees']} people", "", "", "", "", "",
-                 totals["ot_hours"], totals["ot_pay"],
-                 totals["gross"] or 0, totals["deductions"] or 0, totals["net"] or 0])
-    title = f"Salary by department · {pay['run_title']}"
+    company = membership.company
+    pad = salary_sheet.pad_for(company, weekly=run.pay_group_id is not None)
+    sheets = salary_sheet.build(company.pk, run, by_department, pad, year, month)
     period = run.payroll_period
-    lines = [f"{period.start_date:%d %b %Y} - {period.end_date:%d %b %Y}",
-             f"Status: {run.get_status_display()}" + (f" · {currency}" if currency else "")]
-    numeric = (4, 5, 6, 7, 8, 9, 10, 11)
     if fmt == exports.XLSX:
-        content = exports.table_xlsx(title=title, lines=lines, headers=SALARY_HEADERS, rows=rows,
-                                     numeric=numeric)
+        content = salary_sheet.xlsx(pad, sheets, period)
     else:
-        content = exports.table_pdf(title=title, lines=lines, headers=SALARY_HEADERS, rows=rows,
-                                    numeric=numeric, widths={0: 2, 1: 2.4, 8: 1.3, 9: 1.4, 10: 1.4, 11: 1.4})
+        content = salary_sheet.pdf(pad, sheets, period, f"{pad.title or 'Salary sheet'} · {pay['run_title']}")
     exports.record(actor=request.user, membership=membership, page="salary-by-department", fmt=fmt,
                    filters={key: ",".join(request.GET.getlist(key)) for key in
                             ("month", "year", "group", "week", "branch", "department")},
                    count=totals["employees"])
-    name = exports.filename("salary-by-department", membership.company.name,
-                            f"{period.start_date:%Y-%m-%d}", fmt)
+    name = exports.filename("salary-sheet", company.name, f"{period.start_date:%Y-%m-%d}", fmt)
     return exports.response(content, fmt, name)
 
 
