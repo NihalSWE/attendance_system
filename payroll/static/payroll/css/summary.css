@@ -192,3 +192,18 @@ table.summary__table thead th { white-space: normal; line-height: 1.25; }
     .summary__drawer[open], .summary__drawer.is-closing, .summary__drawer-body > *,
     .summary__row.is-changed td, .summary__preview strong.is-bump { animation: none; }
 }
+
+/* People placed after the period began (2026-12-01). */
+.summary__late { margin: 0 0 var(--s4); }
+.summary__late > summary { cursor: pointer; display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+.summary__late-form { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-end; padding: var(--s4); }
+.summary__late-form .summary__field { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
+.summary__late-who { flex: 1 1 320px; min-width: 0; }
+.summary__late-who .select2-container { width: 100% !important; }
+.summary__late-help { flex: 1 1 100%; margin: 0; font-size: .85rem; }
+.summary__late > summary { list-style: none; }
+.summary__late > summary::-webkit-details-marker { display: none; }
+.summary__late > summary::before { content: "\25B8"; color: var(--muted); }
+.summary__late[open] > summary::before { content: "\25BE"; }
+.summary__late > summary { justify-content: flex-start; }
+.summary__late > summary .ui-card__note { margin-left: auto; }

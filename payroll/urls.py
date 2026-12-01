@@ -27,6 +27,9 @@ urlpatterns = [
          name="attendance_summary_overtime"),
     path("attendance-summary/<int:employee_id>/revert/", summary_views.summary_revert,
          name="attendance_summary_revert"),
+    # People placed later, counted from an earlier date (2026-12-01).
+    path("attendance-summary/count-from/", summary_views.summary_count_from,
+         name="attendance_summary_count_from"),
     path("components/", views.component_list, name="component_list"),
     path("components/<int:pk>/edit/", views.component_edit, name="component_edit"),
     path("components/<int:pk>/status/", views.component_status, name="component_status"),

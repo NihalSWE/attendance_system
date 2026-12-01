@@ -72,6 +72,31 @@
         <div class="ui-tile{% if locked %} ui-tile--good{% endif %}"><p class="ui-tile__label">Salary</p><p class="ui-tile__value summary__state">{{ salary_state }}</p><p class="ui-tile__hint">{% if locked %}changes are closed{% else %}changes are open{% endif %}</p></div>
     </div>
 
+    {% if late %}
+        {# People placed after this period began (2026-12-01): no days here until counted from a date. #}
+        <details class="ui-card summary__late"{% if late.0.likely or not counts.all %} open{% endif %}>
+            <summary class="ui-card__head"><strong>Placed after this {% if pay_group %}week{% else %}month{% endif %} began</strong> <span class="summary__count">{{ late|length }}</span> <span class="ui-card__note">not counted before their placement date</span></summary>
+            <form method="post" action="{% url 'payroll:attendance_summary_count_from' %}" data-fetch novalidate class="summary__late-form">
+                {% csrf_token %}
+                <input type="hidden" name="year" value="{{ year }}">
+                <input type="hidden" name="month" value="{{ month }}">
+                {% if pay_group %}<input type="hidden" name="group" value="{{ pay_group.pk }}"><input type="hidden" name="week" value="{{ week_first|date:'Y-m-d' }}">{% endif %}
+                <input type="hidden" name="back" value="{{ request.get_full_path }}">
+                <label class="summary__field summary__late-who"><span>Employee</span>
+                    <select class="input select js-select2" id="late-employee" name="employee" data-placeholder="Choose someone" data-search="always">
+                        <option value=""></option>
+                        {% for person in late %}<option value="{{ person.employee.pk }}">{% if person.placement.employee_code %}{{ person.placement.employee_code }} · {% endif %}{{ person.employee.full_name }} · {{ person.placement.department.name }} · placed {{ person.placed_on|date:"d M Y" }}{% if person.scanned %} · scanned in this period{% elif person.likely %} · joined {{ person.employee.joining_date|date:"d M Y" }}{% endif %}</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="summary__field"><span>Count them from</span>
+                    <input class="input" type="date" id="late-from" name="count_from" value="{{ first|date:'Y-m-d' }}">
+                </label>
+                <button class="ui-btn ui-btn--main" type="submit">Add to this period</button>
+                <p class="ui-muted summary__late-help">Their placement (and joining date and salary start, when later) then starts on that date. Days with no scans are absent; set their present days with Change, as for anyone else.</p>
+            </form>
+        </details>
+    {% endif %}
+
     {% if locked %}
         <div class="ui-message ui-message--info summary__note">This period's salary is {{ salary_state|lower }}: the days can be seen, not changed. Send it back or undo finalise on the Salary page to change them.</div>
     {% endif %}
