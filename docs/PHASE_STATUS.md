@@ -7341,3 +7341,12 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
   payslip button and this panel edit the same entry (shared `_save`, same checks, blocks and history).
   Generating pays them. The Summary row shows "OT 5 h"; "Changed by hand" counts them; "Back to the scans".
 - Tests: `payroll/tests_summary_overtime.py` (month, week, blocks, reason, lock, revert).
+
+### Employees list: department, designation and shift filters — 2026-12-01
+
+- Employees -> All employees has three more pickers (Select2) beside Status: **department** (of the branches
+  you can see), **designation** and **shift**. Shift means the shift the person works *today*, decided as
+  attendance decides it (`WorkCalendar.shift_for`): their own shift, else - in department-shift mode -
+  their department's default, else the company shift. Ids not offered are ignored. Clear resets them.
+- The Excel / PDF downloads use the same filters and name them in the header line ("Department: Software").
+- Tests: `base_template/tests_employee_filters.py`.

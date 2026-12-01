@@ -145,6 +145,22 @@
                     {% endfor %}
                 </select>
             {% endif %}
+            {# Department, designation and today's shift (2026-12-01). #}
+            <label class="sr-only" for="department">Department</label>
+            <select class="input select js-select2" id="department" name="department" data-placeholder="All departments" style="width:auto">
+                <option value="">All departments</option>
+                {% for option in departments %}<option value="{{ option.pk }}" {% if department == option.pk|stringformat:"s" %}selected{% endif %}>{{ option.name }}{% if branches|length > 1 %} · {{ option.branch.name }}{% endif %}</option>{% endfor %}
+            </select>
+            <label class="sr-only" for="designation">Designation</label>
+            <select class="input select js-select2" id="designation" name="designation" data-placeholder="All designations" style="width:auto">
+                <option value="">All designations</option>
+                {% for option in designations %}<option value="{{ option.pk }}" {% if designation == option.pk|stringformat:"s" %}selected{% endif %}>{{ option.name }} · {{ option.department.name }}{% if branches|length > 1 %} · {{ option.department.branch.name }}{% endif %}</option>{% endfor %}
+            </select>
+            <label class="sr-only" for="shift">Shift</label>
+            <select class="input select js-select2" id="shift" name="shift" data-placeholder="All shifts" style="width:auto">
+                <option value="">All shifts</option>
+                {% for option in shifts %}<option value="{{ option.pk }}" {% if shift == option.pk|stringformat:"s" %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
+            </select>
             <label class="sr-only" for="status">
                 Status
             </label>
@@ -195,7 +211,7 @@
             <button class="btn btn--ghost" type="submit">
                 Apply
             </button>
-            {% if search or status or setup or branch %}
+            {% if search or status or setup or branch or department or designation or shift %}
                 <a class="btn btn--quiet" href="{% url 'employee_list' %}{% if blocked_method %}?blocked_method={{ blocked_method }}{% endif %}">
                     Clear
                 </a>
@@ -231,7 +247,7 @@
                     {% if blocked_method and blocked_method != 'all' %}No employees match with a blocked method{% else %}No employees match{% endif %}
                 </div>
                 <div class="empty__text">
-                    {% if search or status or setup or branch %}
+                    {% if search or status or setup or branch or department or designation or shift %}
                         Try clearing the filters.
                     {% else %}
                         Add your first employee to get started.
@@ -481,7 +497,7 @@
                     No employees match
                 </div>
                 <div class="empty__text">
-                    {% if search or status or setup or branch %}
+                    {% if search or status or setup or branch or department or designation or shift %}
                         Try clearing the filters.
                     {% else %}
                         Add your first employee to get started.

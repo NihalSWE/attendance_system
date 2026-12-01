@@ -96,6 +96,7 @@ def export_employees(request, listing, fmt):
         "scope": scope, "branch": listing.branch,
         "search": listing.search, "status": listing.status,
         "setup": listing.setup, "table_search": table_search,
+        "department": listing.department, "designation": listing.designation, "shift": listing.shift,
         "sort": _sort_text(listing, sorted_by),
     }
     shown = [f"Scope: {scope}"]
@@ -105,6 +106,14 @@ def export_employees(request, listing, fmt):
         shown.append(f"Status: {statuses.get(listing.status, listing.status)}")
     if listing.setup:
         shown.append(f"Setup: {setup_label}")
+    # Department, designation and today's shift (2026-12-01): named, so a
+    # printed list says what it is a list of.
+    for label, key, chosen in (("Department", "departments", listing.department),
+                               ("Designation", "designations", listing.designation),
+                               ("Shift", "shifts", listing.shift)):
+        if chosen:
+            name = next((o.name for o in listing.choices.get(key, ()) if str(o.pk) == chosen), chosen)
+            shown.append(f"{label}: {name}")
     if table_search:
         shown.append(f'Table search: "{table_search}"')
     shown.append(f"Sorted by: {filters['sort']}")
