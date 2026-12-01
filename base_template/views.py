@@ -154,6 +154,12 @@ class EmployeeListQuery:
     chosen_branch: object = None
     setup_counts: dict = field(default_factory=dict)
     scope_name: str = ""
+    # Department, designation and today's shift (2026-12-01): the chosen ids
+    # as text ("" = all), and the choices offered.
+    department: str = ""
+    designation: str = ""
+    shift: str = ""
+    choices: dict = field(default_factory=dict)
 
 
 def employee_list_query(request):
@@ -192,6 +198,7 @@ def employee_list_query(request):
             Subquery(assignment.values("branch_id")[:1]), Value(0),
             output_field=IntegerField()),
         table_designation=Subquery(assignment.values("designation__name")[:1]),
+        table_designation_id=Subquery(assignment.values("designation_id")[:1]),
         table_rate=Subquery(compensation.values("base_rate")[:1]),
     ).annotate(
         # Employee ID sorts as a number: 99 before 100.
@@ -223,6 +230,23 @@ def employee_list_query(request):
         qs = qs.filter(table_branch_id=chosen_branch.pk)
     else:
         branch = ""
+
+    # Department, designation and the shift they work today (2026-12-01).
+    choices = _filter_choices(request.company_id, branches)
+    department, designation, shift = (request.GET.get(name, "").strip()
+                                      for name in ("department", "designation", "shift"))
+    if department not in {str(d.pk) for d in choices["departments"]}:
+        department = ""
+    if designation not in {str(d.pk) for d in choices["designations"]}:
+        designation = ""
+    if shift not in {str(s.pk) for s in choices["shifts"]}:
+        shift = ""
+    if department:
+        qs = qs.filter(table_department_id=int(department))
+    if designation:
+        qs = qs.filter(table_designation_id=int(designation))
+    if shift:
+        qs = qs.annotate(table_shift_id=_shift_today(request.company_id)).filter(table_shift_id=int(shift))
 
     can_change_verification = may_manage_devices(request.user, request.company_id)
     blocked_method = request.GET.get("blocked_method", "")
@@ -291,8 +315,52 @@ def employee_list_query(request):
         search=search, status=status, branch=branch, setup=setup,
         blocked_method=blocked_method, can_change_verification=can_change_verification,
         setup_counts=setup_counts, branches=branches, chosen_branch=chosen_branch,
-        scope_name=scope_name,
+        scope_name=scope_name, department=department, designation=designation, shift=shift,
+        choices=choices,
     )
+
+
+def _filter_choices(company_id, branches):
+    """The departments (of the branches offered), designations and shifts to filter by."""
+    from organization.models import Designation
+    from scheduling.models import Shift
+
+    departments = list(Department.objects.filter(branch__in=branches, status="active")
+                       .select_related("branch").order_by("name"))
+    designations = list(Designation.objects.filter(department__in=departments, status="active")
+                        .select_related("department__branch").order_by("name"))
+    shifts = list(Shift.objects.filter(status="active").order_by("name"))
+    return {"departments": departments, "designations": designations, "shifts": shifts}
+
+
+def _shift_today(company_id):
+    """The shift each employee works today, as attendance decides it
+    (``scheduling.calendar.WorkCalendar.shift_for``): their own shift, else
+    - in department mode - their department's, else the company shift."""
+    import datetime
+
+    from scheduling.calendar import _zone
+    from scheduling.models import CompanyAttendanceSettings, DepartmentShift, EmployeeShiftAssignment
+    from tenants.models import Company
+
+    zone = _zone(Company.objects.filter(pk=company_id).values_list("timezone", flat=True).first())
+    today = timezone.localtime(timezone.now(), zone).date()
+    starts = datetime.datetime.combine(today, datetime.time.min, tzinfo=zone)
+    ends = starts + datetime.timedelta(days=1)
+    own = (EmployeeShiftAssignment.objects.filter(employee=OuterRef("pk"), effective_from__lt=ends)
+           .exclude(status=EmployeeShiftAssignment.Status.CANCELLED)
+           .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=ends))
+           .order_by("-effective_from").values("shift_id")[:1])
+    settings = CompanyAttendanceSettings.objects.first()
+    layers = [Subquery(own)]
+    if settings is not None and settings.shift_mode == CompanyAttendanceSettings.ShiftMode.DEPARTMENT_SHIFTS:
+        layers.append(Subquery(
+            DepartmentShift.objects.filter(department_id=OuterRef("table_department_id"), is_default=True,
+                                           effective_from__lte=today)
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gt=today))
+            .order_by("-effective_from").values("shift_id")[:1]))
+    layers.append(Value(settings.company_shift_id if settings else None, output_field=IntegerField()))
+    return Coalesce(*layers, output_field=IntegerField())
 
 
 def setup_gaps(employee, assignment, compensation, show_rate):
@@ -458,6 +526,8 @@ def employee_list(request):
         "status": listing.status,
         "branches": listing.branches,
         "branch": listing.branch,
+        "department": listing.department, "designation": listing.designation, "shift": listing.shift,
+        **listing.choices,
         "setup": listing.setup,
         "setup_links": setup_links,
         "export_query": export_params.urlencode(),
