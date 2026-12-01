@@ -172,3 +172,12 @@ class ExcelNumbersTests(SimpleTestCase):
         self.assertEqual([cell.value for cell in row], ["Rahim", 1, 95, 30000])
         self.assertEqual([cell.number_format for cell in row[1:]], ["#,##0", "#,##0", "#,##0.00"])
         self.assertGreaterEqual(sheet.column_dimensions["C"].width, len("Late (min)"))
+
+
+class SheetTitleTests(SimpleTestCase):
+    def test_names_excel_accepts(self):
+        self.assertEqual(exports.sheet_title("Salary by department · Weekly: Week 21 Nov"),
+                         "Salary by department · Weekly W")
+        self.assertEqual(exports.sheet_title(r"a/b\c?d*e[f]g"), "a b c d e f g")
+        self.assertEqual(exports.sheet_title(":::"), "Sheet")
+        self.assertLessEqual(len(exports.sheet_title("x" * 60)), 31)
