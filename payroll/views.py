@@ -27,6 +27,7 @@ from attendance.views import MONTHS, month_context, read_month
 from common.exceptions import NotInThisCompany
 from common.forms import StyledFormMixin, apply_service_errors
 from common.tenant import use_company
+from employees.models import Employee
 from organization.services import (
     STRUCTURE_ROLES,
     require_structure_manager,
@@ -85,6 +86,7 @@ def payroll_home(request):
     year, month = read_month(request.GET)
     pay = _pay_choice(company_id, request.GET, year, month)
     group = pay["pay_group"]
+    show_inactive = request.GET.get("employees") == "inactive"
     if group is None:
         first, last = periods.bounds(company_id, year, month)
     else:
@@ -116,16 +118,22 @@ def payroll_home(request):
         if department:
             shown = shown.filter(employee_assignment_at_period_end__department_id__in=department)
         view = "departments" if request.GET.get("view") == "departments" else "people"
+        if request.GET.get("format") in (exports.XLSX, exports.PDF) and run:
+            return _salary_download(request, membership, run, pay, _by_department(shown), shown.count(), year, month)
+        # The roster switch is for browsing; checks on the run still use the
+        # authorized employees in the selected branches and departments.
+        shown_ids = list(shown.values_list("employee_id", flat=True))
+        working = Q(employee__employment_status__in=(
+            Employee.EmploymentStatus.ACTIVE, Employee.EmploymentStatus.PROBATION,
+        ))
+        shown = shown.exclude(working) if show_inactive else shown.filter(working)
         totals = shown.aggregate(employees=Count("pk"), gross=Sum("gross_earnings"),
                                  deductions=Sum("total_deductions"), net=Sum("net_pay"))
-        shown_ids = list(shown.values_list("employee_id", flat=True))
         by_department = _by_department(shown) if run else []
         # Overtime over the payslips shown (2026-11-09).
         totals["ot_hours"] = sum((group["ot_hours"] for group in by_department), Decimal("0"))
         totals["ot_pay"] = sum((group["ot_pay"] for group in by_department), Decimal("0"))
         currency = shown.values_list("currency", flat=True).first() or ""
-        if request.GET.get("format") in (exports.XLSX, exports.PDF) and run:
-            return _salary_download(request, membership, run, pay, by_department, totals, year, month)
         records = paginate(request,
             _with_overtime(shown).select_related("employee", "employee_assignment_at_period_end__department")
             .annotate(table_rate=Cast(KT("calculation_snapshot__base_rate"), DecimalField(max_digits=18, decimal_places=2)),
@@ -167,6 +175,10 @@ def payroll_home(request):
         generate_jobs.resume_if_stalled(job)
         if not request.GET.get("draw"):
             _announce(request, job)
+    filters = urlencode([(key, value) for key, value in (
+        ("month", month), ("year", year), ("group", group.pk if group else ""),
+        ("week", pay["week_first"].isoformat() if pay["week_first"] else ""))
+        if value] + [("branch", v) for v in branch] + [("department", v) for v in department])
     return render(request, "payroll/payroll_home.html", {
         **month_context(year, month),
         **pay,
@@ -185,15 +197,13 @@ def payroll_home(request):
         "totals": totals,
         "currency": currency,
         "view": view,
+        "show_inactive": show_inactive,
         "by_department": by_department,
         "branches": branch_list,
         "departments": departments,
         "branch": branch,
         "department": department,
-        "filters": urlencode([(key, value) for key, value in (
-            ("month", month), ("year", year), ("group", pay["pay_group"].pk if pay["pay_group"] else ""),
-            ("week", pay["week_first"].isoformat() if pay["week_first"] else ""))
-            if value] + [("branch", v) for v in branch] + [("department", v) for v in department]),
+        "filters": filters,
         "company_wide": company_wide,
         "can_manage": membership.role in STRUCTURE_ROLES,
         # Owner/admin generate the whole month; a branch its own people. A
@@ -268,14 +278,14 @@ def _by_department(shown):
     return sorted(groups.values(), key=lambda group: (group["name"].casefold(), group["branch"]))
 
 
-def _salary_download(request, membership, run, pay, by_department, totals, year, month):
+def _salary_download(request, membership, run, pay, by_department, employee_count, year, month):
     """The salary sheet in the client's layout (2026-12-01): one sheet per
     department, under the company's pad (``payroll.salary_sheet``)."""
     from payroll import salary_sheet
 
     fmt = request.GET["format"]
     try:
-        exports.check_size(totals["employees"] + 2 * len(by_department) + 1, fmt)
+        exports.check_size(employee_count + 2 * len(by_department) + 1, fmt)
     except exports.TooManyRows as exc:
         messages.error(request, str(exc))
         query = request.GET.copy()
@@ -292,7 +302,7 @@ def _salary_download(request, membership, run, pay, by_department, totals, year,
     exports.record(actor=request.user, membership=membership, page="salary-by-department", fmt=fmt,
                    filters={key: ",".join(request.GET.getlist(key)) for key in
                             ("month", "year", "group", "week", "branch", "department")},
-                   count=totals["employees"])
+                   count=employee_count)
     name = exports.filename("salary-sheet", company.name, f"{period.start_date:%Y-%m-%d}", fmt)
     return exports.response(content, fmt, name)
 

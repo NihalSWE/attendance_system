@@ -8,6 +8,7 @@ from django.urls import reverse
 from auditlog.models import AuditLog
 from common.tenant import use_company
 from common.tests_exports import pdf_text
+from employees.models import Employee
 from employees.services import create_employee
 from organization.catalogue import adopt_department, adopt_designation
 from payroll.services import generate_payroll
@@ -64,6 +65,30 @@ class SalaryPageTests(OvertimeBase):
         self.assertTrue(AuditLog.objects.filter(action="export.downloaded",
                                                 after_data__page="salary-by-department").exists())
 
+    def test_monthly_employee_switch_preserves_department_and_downloads(self):
+        Employee.all_objects.filter(company=self.company, first_name="Karim").update(
+            employment_status=Employee.EmploymentStatus.RESIGNED,
+        )
+        Employee.all_objects.filter(pk=self.employee.pk).update(employment_status=Employee.EmploymentStatus.PROBATION)
+
+        page = self.client.get(self.page, AUGUST)
+        self.assertContains(page, "Show inactive employees")
+        self.assertContains(page, "Rahim")
+        self.assertNotContains(page, "Karim")
+        self.assertEqual(page.context["totals"]["employees"], 1)
+
+        filters = {**AUGUST, "department": self.sewing.pk, "view": "departments"}
+        page = self.client.get(self.page, {**filters, "employees": "inactive"})
+        self.assertContains(page, "Show active employees")
+        self.assertContains(page, "Karim")
+        self.assertNotContains(page, "Rahim")
+        self.assertEqual(page.context["totals"]["employees"], 1)
+        self.assertContains(page, f"department={self.sewing.pk}&amp;view=departments")
+        self.assertEqual(self.client.get(self.page, filters).context["totals"]["employees"], 0)
+
+        download = self.client.get(self.page, {**AUGUST, "format": "pdf"})
+        self.assertIn("Karim", pdf_text(download.content))
+
 
 class WeeklyTableTests(SalaryPageTests.__mro__[1]):
     """The People table of a weekly group's week answers its own requests."""
@@ -92,3 +117,14 @@ class WeeklyTableTests(SalaryPageTests.__mro__[1]):
                 **week, "table": "1", "draw": "2", "start": "0", "length": "25", **extra})
             self.assertEqual(reply.status_code, 200, extra)
             self.assertIn("data", reply.json())
+
+        Employee.all_objects.filter(pk=self.employee.pk).update(employment_status=Employee.EmploymentStatus.SUSPENDED)
+        page = self.client.get(reverse("payroll:payroll_home"), week)
+        self.assertNotContains(page, "Rahim")
+        self.assertContains(page, f"group={group.pk}&amp;week=2026-08-08&amp;view=people&amp;employees=inactive")
+        page = self.client.get(reverse("payroll:payroll_home"), {**week, "employees": "inactive"})
+        self.assertContains(page, "Rahim")
+        reply = self.client.get(reverse("payroll:payroll_home"), {
+            **week, "employees": "inactive", "table": "1", "draw": "2", "search[value]": "Rahim",
+        })
+        self.assertEqual(reply.json()["recordsFiltered"], 1)

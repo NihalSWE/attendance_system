@@ -181,7 +181,7 @@
 
     {% if run %}
         <div class="ui-tiles salary__tiles">
-            <div class="ui-tile"><p class="ui-tile__label">People</p><p class="ui-tile__value">{{ totals.employees }}</p><p class="ui-tile__hint">{% if branch or department %}in the filter{% elif not company_wide %}in your branches{% else %}with a payslip{% endif %}</p></div>
+            <div class="ui-tile"><p class="ui-tile__label">People</p><p class="ui-tile__value">{{ totals.employees }}</p><p class="ui-tile__hint">{% if show_inactive %}Inactive{% else %}Active{% endif %} employees with a payslip</p></div>
             <div class="ui-tile"><p class="ui-tile__label">Gross</p><p class="ui-tile__value">{{ totals.gross|money }}</p><p class="ui-tile__hint">{{ currency }}</p></div>
             <div class="ui-tile"><p class="ui-tile__label">Deductions</p><p class="ui-tile__value">{{ totals.deductions|money }}</p><p class="ui-tile__hint">{{ currency }}</p></div>
             <div class="ui-tile ui-tile--good"><p class="ui-tile__label">Net pay</p><p class="ui-tile__value">{{ totals.net|money }}</p><p class="ui-tile__hint">{{ currency }}</p></div>
@@ -224,13 +224,15 @@
                 {% for option in departments %}<option value="{{ option.pk }}"{% if option.pk in department %} selected{% endif %}>{{ option.name }}{% if branches|length > 1 %} · {{ option.branch.name }}{% endif %}</option>{% endfor %}
             </select>
             <input type="hidden" name="view" value="{{ view }}">
+            {% if show_inactive %}<input type="hidden" name="employees" value="inactive">{% endif %}
             <button class="ui-btn" type="submit">Show</button>
         </form>
         <div class="salary__bar">
             <nav class="salary__seg" aria-label="Show the salary">
-                <a class="salary__seg-item{% if view == 'people' %} is-on{% endif %}" href="?{{ filters }}">People</a>
-                <a class="salary__seg-item{% if view == 'departments' %} is-on{% endif %}" href="?{{ filters }}&amp;view=departments">By department</a>
+                <a class="salary__seg-item{% if view == 'people' %} is-on{% endif %}" href="?{{ filters }}{% if show_inactive %}&amp;employees=inactive{% endif %}">People</a>
+                <a class="salary__seg-item{% if view == 'departments' %} is-on{% endif %}" href="?{{ filters }}&amp;view=departments{% if show_inactive %}&amp;employees=inactive{% endif %}">By department</a>
             </nav>
+            <a class="ui-btn ui-btn--sm" href="?{{ filters }}&amp;view={{ view }}{% if not show_inactive %}&amp;employees=inactive{% endif %}">{% if show_inactive %}Show active employees{% else %}Show inactive employees{% endif %}</a>
             {% if run %}
                 <span class="salary__downloads">
                     {# The salary sheet, one per department, on the company's pad (2026-12-01). #}
