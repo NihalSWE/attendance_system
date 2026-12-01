@@ -1333,3 +1333,67 @@ class AttendanceBonusRate(TenantOwned, ActorTracked):
             errors["amount"] = "Use an amount above 0."
         if errors:
             raise ValidationError(errors)
+
+
+class SalarySheetPad(TenantOwned, ActorTracked):
+    """How the company's printed salary sheet looks (2026-12-01): its "pad".
+
+    The client's own sheet: a logo and one line naming the company at the
+    top, the sheet's title ("Weekly Wage"), its period, a code and the
+    department; signature lines at the foot. Everything is optional - a
+    company with no row prints its profile's name, address and logo and the
+    default titles (``payroll.salary_sheet.pad_for``).
+    """
+
+    show_logo = models.BooleanField("Show a logo", default=True)
+    # The sheet's own logo; empty = the company profile's logo.
+    logo = models.FileField(upload_to="salary_sheet_logos/", null=True, blank=True)
+    # The line naming the company; empty = the profile's name and address.
+    heading = models.CharField("Company line", max_length=255, blank=True)
+    sub_heading = models.CharField("Second line", max_length=255, blank=True)
+    weekly_title = models.CharField("Weekly sheet title", max_length=80, default="Weekly Wage")
+    monthly_title = models.CharField("Monthly sheet title", max_length=80, default="Monthly Salary")
+    weekly_code_label = models.CharField(max_length=40, default="Wage Code")
+    monthly_code_label = models.CharField(max_length=40, default="Salary Code")
+    # Empty = no code on the sheet.
+    weekly_code_prefix = models.CharField(max_length=10, blank=True, default="WW")
+    monthly_code_prefix = models.CharField(max_length=10, blank=True, default="MS")
+    # One label per line; empty = no signature lines.
+    signatures = models.TextField(blank=True, default="Prepared By\nChecked By\nApproved By")
+
+    class Meta:
+        db_table = "payroll_salary_sheet_pad"
+        constraints = [
+            models.UniqueConstraint(fields=["company"], name="uniq_salary_sheet_pad_company"),
+        ]
+
+    def __str__(self):
+        return f"Salary sheet pad {self.company_id}"
+
+    @property
+    def signature_labels(self):
+        return [line.strip() for line in (self.signatures or "").splitlines() if line.strip()]
+
+
+class SalarySheetNumber(TenantOwned):
+    """The code printed on one department's salary sheet for one period
+    (2026-12-01), e.g. ``WW-2611-000021``: given the first time that sheet is
+    downloaded and kept, so a reprint carries the same code. The number runs
+    on across the company."""
+
+    payroll_period = models.ForeignKey(PayrollPeriod, on_delete=models.CASCADE, related_name="+")
+    pay_group = models.ForeignKey(PayGroup, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    # None: the people placed in no department.
+    department = models.ForeignKey("organization.Department", null=True, blank=True,
+                                   on_delete=models.CASCADE, related_name="+")
+    number = models.PositiveIntegerField()
+    code = models.CharField(max_length=40)
+
+    class Meta:
+        db_table = "payroll_salary_sheet_number"
+        constraints = [
+            models.UniqueConstraint(fields=["company", "number"], name="uniq_salary_sheet_number"),
+        ]
+
+    def __str__(self):
+        return self.code

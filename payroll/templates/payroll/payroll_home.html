@@ -233,8 +233,10 @@
             </nav>
             {% if run %}
                 <span class="salary__downloads">
-                    <a class="ui-btn ui-btn--sm" href="?{{ filters }}&amp;format=xlsx">Excel by department</a>
-                    <a class="ui-btn ui-btn--sm" href="?{{ filters }}&amp;format=pdf">PDF by department</a>
+                    {# The salary sheet, one per department, on the company's pad (2026-12-01). #}
+                    <a class="ui-btn ui-btn--sm" href="?{{ filters }}&amp;format=xlsx">Salary sheet (Excel)</a>
+                    <a class="ui-btn ui-btn--sm" href="?{{ filters }}&amp;format=pdf">Salary sheet (PDF)</a>
+                    {% if can_manage %}<a class="ui-btn ui-btn--sm" href="{% url 'payroll:salary_sheet_settings' %}" title="Logo, heading, titles, code and signature lines">Sheet layout</a>{% endif %}
                 </span>
             {% endif %}
         </div>

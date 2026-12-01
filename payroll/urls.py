@@ -1,6 +1,6 @@
 from django.urls import path
 
-from payroll import lfa_views, overtime_override_views, paygroup_views, summary_views, views
+from payroll import lfa_views, overtime_override_views, paygroup_views, salary_sheet_views, summary_views, views
 
 app_name = "payroll"
 
@@ -14,6 +14,8 @@ urlpatterns = [
     path("return/", views.payroll_return, name="payroll_return"),
     path("finalise/undo/", views.payroll_reopen, name="payroll_reopen"),
     path("settings/", views.salary_settings, name="salary_settings"),
+    # The printed salary sheet's own top and foot (2026-12-01).
+    path("sheet/", salary_sheet_views.salary_sheet_settings, name="salary_sheet_settings"),
     path("pay-groups/", paygroup_views.pay_groups, name="pay_groups"),
     # Attendance -> Summary: present days set by hand (2026-10-31).
     path("attendance-summary/", summary_views.attendance_summary, name="attendance_summary"),

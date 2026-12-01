@@ -1,0 +1,108 @@
+{% extends "base_template/base.html" %}
+{% load static %}
+{% block title %}
+    Salary sheet · Attendance
+{% endblock %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'payroll/css/salary_sheet.css' %}">
+{% endblock %}
+{% block page %}
+    <div class="crumbs">
+        <a href="{% url 'dashboard' %}">Dashboard</a>
+        <span class="crumbs__sep" aria-hidden="true">/</span>
+        <a href="{% url 'payroll:payroll_home' %}">Salary</a>
+        <span class="crumbs__sep" aria-hidden="true">/</span>
+        Salary sheet
+    </div>
+    <div class="page__head">
+        <div>
+            <h1 class="page__title">Salary sheet</h1>
+            <p class="page__sub">
+                Your own top and bottom of the printed salary sheet: the PDF and Excel downloads on
+                Salary by month, one sheet per department. Everything here is optional.
+            </p>
+        </div>
+        <div class="page__actions">
+            <a class="btn btn--ghost" href="{% url 'payroll:payroll_home' %}">Salary by month</a>
+        </div>
+    </div>
+
+    {# What it prints now: the saved choices, filled in. #}
+    <div class="card">
+        <div class="card__head"><h2>How the weekly sheet starts and ends</h2></div>
+        <div class="card__body">
+            <div class="sheet-preview">
+                <div class="sheet-preview__top">
+                    <span class="sheet-preview__logo">
+                        {% if logo_url %}<img src="{{ logo_url }}" alt="Logo">{% elif weekly.logo_path %}<span class="t-faint">Logo</span>{% endif %}
+                    </span>
+                    <div class="sheet-preview__lines">
+                        <div class="sheet-preview__company">{{ weekly.heading }}</div>
+                        {% if weekly.sub_heading %}<div class="sheet-preview__small">{{ weekly.sub_heading }}</div>{% endif %}
+                        {% if weekly.title %}<div class="sheet-preview__title">{{ weekly.title }}</div>{% endif %}
+                        <div class="sheet-preview__period">From 21 Nov 2026 To 26 Nov 2026</div>
+                    </div>
+                </div>
+                <div class="sheet-preview__meta">
+                    <span>{% if weekly.code_prefix %}<b>{{ weekly.code_label }}</b> : {{ weekly.code_prefix }}-2611-000021{% endif %}</span>
+                    <span><b>Department</b> : Contractor</span>
+                    <span></span>
+                </div>
+                <p class="t-faint sheet-preview__table">SL · Employee Code · Name · Working Day · Daily Wage · Total Wage · OT Hour · OT Rate · OT Amount · Total Amount · Penalty · Net Payable · Remarks · Signature, then Total and Amount In Words</p>
+                {% if weekly.signatures %}
+                    <div class="sheet-preview__signs">
+                        {% for label in weekly.signatures %}<span>{{ label }}</span>{% endfor %}
+                    </div>
+                {% else %}
+                    <p class="t-faint">No signature lines.</p>
+                {% endif %}
+                <div class="sheet-preview__page">Page 1 OF 2</div>
+            </div>
+        </div>
+    </div>
+
+    <form method="post" enctype="multipart/form-data" class="stack" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--danger">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="card">
+            <div class="card__head"><h2>Top of every page</h2></div>
+            <div class="card__body grid grid--2">
+                {% include "leaves/includes/field.html" with field=form.show_logo %}
+                {% include "leaves/includes/field.html" with field=form.logo %}
+                {% include "leaves/includes/field.html" with field=form.heading %}
+                {% include "leaves/includes/field.html" with field=form.sub_heading %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card__head"><h2>Weekly pay groups</h2></div>
+            <div class="card__body grid grid--2">
+                {% include "leaves/includes/field.html" with field=form.weekly_title %}
+                {% include "leaves/includes/field.html" with field=form.weekly_code_label %}
+                {% include "leaves/includes/field.html" with field=form.weekly_code_prefix %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card__head"><h2>Monthly salary</h2></div>
+            <div class="card__body grid grid--2">
+                {% include "leaves/includes/field.html" with field=form.monthly_title %}
+                {% include "leaves/includes/field.html" with field=form.monthly_code_label %}
+                {% include "leaves/includes/field.html" with field=form.monthly_code_prefix %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card__head"><h2>Signature lines</h2></div>
+            <div class="card__body grid grid--2">
+                {% include "leaves/includes/field.html" with field=form.signatures %}
+                <p class="field__help">
+                    For example: Prepared By, Checked By, Assistant Officer Accounts, HR Manager,
+                    GM (Factory), CFO, Managing Director - each on its own line.
+                </p>
+            </div>
+        </div>
+        <div class="row">
+            <button class="btn btn--primary" type="submit">Save salary sheet</button>
+        </div>
+        <p class="t-faint">A sheet's code is given the first time it is downloaded and stays the same on every reprint.</p>
+    </form>
+
+{% endblock %}

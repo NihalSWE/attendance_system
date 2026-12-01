@@ -1,0 +1,36 @@
+/* Salary -> Salary sheet (2026-12-01): a small picture of the printed sheet's top and foot. */
+.sheet-preview {
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: var(--s4);
+    background: var(--surface);
+    color: var(--text);
+}
+.sheet-preview__top { display: grid; grid-template-columns: 90px 1fr 90px; align-items: start; }
+.sheet-preview__logo img { max-height: 56px; max-width: 90px; }
+.sheet-preview__lines { text-align: center; }
+.sheet-preview__company { font-size: 1.15rem; }
+.sheet-preview__small { font-size: .8rem; }
+.sheet-preview__title { font-weight: 700; }
+.sheet-preview__period { font-weight: 600; font-size: .85rem; margin-top: 4px; }
+.sheet-preview__meta { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: var(--s3); font-size: .85rem; }
+.sheet-preview__meta span:nth-child(2) { text-align: center; }
+.sheet-preview__table { margin: var(--s3) 0; font-size: .8rem; color: var(--muted); }
+.sheet-preview__signs { display: flex; gap: var(--s3); margin-top: 28px; }
+.sheet-preview__signs span {
+    flex: 1;
+    border-top: 1px solid currentColor;
+    text-align: center;
+    font-weight: 600;
+    font-size: .8rem;
+    padding-top: 4px;
+}
+.sheet-preview__page { text-align: right; font-size: .75rem; margin-top: var(--s3); color: var(--muted); }
+@media (max-width: 640px) {
+    .sheet-preview__top { grid-template-columns: 56px 1fr; }
+    .sheet-preview__logo img { max-width: 56px; }
+    .sheet-preview__meta { grid-template-columns: 1fr; }
+    .sheet-preview__meta span:nth-child(2) { text-align: left; }
+    .sheet-preview__signs { flex-wrap: wrap; }
+    .sheet-preview__signs span { flex: 1 1 40%; }
+}
