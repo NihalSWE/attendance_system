@@ -240,6 +240,9 @@ class AttendanceRecord(TenantOwned):
     after_shift_minutes = models.PositiveIntegerField(null=True, blank=True)
     late_minutes = models.PositiveIntegerField(default=0)
     early_out_minutes = models.PositiveIntegerField(default=0)
+    #: The statuses to choose from in lists: a half day is only an old record's.
+    STATUS_CHOICES = [choice for choice in AttendanceStatus.choices if choice[0] != "half_day"]
+
     attendance_status = models.CharField(max_length=16, choices=AttendanceStatus.choices)
     punch_status = models.CharField(max_length=16, choices=PunchStatus.choices)
     # How much of the day is payable: 1 present/paid, 0.5 half day, 0 absent or
@@ -305,7 +308,7 @@ class AttendanceCorrection(TenantOwned, ActorTracked):
 
     - **add_scan** — a scan the device never got. It joins the day's stream
       and is labelled by pairing like any other.
-    - **change_status** — present, half day or absent, over what the scans
+    - **change_status** — present or absent, over what the scans
       say. At most one in force per day; a new one supersedes the old.
     - **accept_review** — "the check-out by rule is right". Kept only while
       the day still needs review for that same reason.
@@ -331,7 +334,8 @@ class AttendanceCorrection(TenantOwned, ActorTracked):
 
     #: The statuses a person may set by hand. Leave, holidays and weekly offs
     #: come from their own pages, never from here.
-    SETTABLE_STATUSES = ("present", "half_day", "absent")
+    #: Half day was one until 2026-12-28; days marked so before keep it.
+    SETTABLE_STATUSES = ("present", "absent")
 
     employee = models.ForeignKey(
         "employees.Employee", on_delete=models.PROTECT,

@@ -229,7 +229,7 @@
         {% if result.summary %}
             <div class="report-kpis" data-report-summary>
                 {% for label, value in result.summary %}
-                    <div class="report-kpi{% if label == 'Absent' and value %} report-kpi--danger{% elif label == 'Late' and value or label == 'Half day' and value %} report-kpi--warning{% elif label == 'Present' and value %} report-kpi--success{% elif label == 'Leave' and value %} report-kpi--info{% endif %}">
+                    <div class="report-kpi{% if label == 'Absent' and value %} report-kpi--danger{% elif label == 'Late' and value %} report-kpi--warning{% elif label == 'Present' and value %} report-kpi--success{% elif label == 'Leave' and value %} report-kpi--info{% endif %}">
                         <span class="report-kpi__value">{{ value }}</span>
                         <span class="report-kpi__label">{{ label }}</span>
                     </div>

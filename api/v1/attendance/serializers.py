@@ -80,7 +80,8 @@ class CalendarSerializer(serializers.Serializer):
     month = serializers.IntegerField(help_text="The month, 1-12.")
     days = CalendarDaySerializer(many=True, help_text="Every day of the month.")
     summary = serializers.DictField(help_text="Counts: present, late, absent, leave, holiday, "
-                                              "weekly_off, incomplete, half_day, inactive; "
+                                              "weekly_off, incomplete, half_day (always 0: "
+                                              "whoever came in is present), inactive; "
                                               "worked and in_office as hours.")
 
 
@@ -107,8 +108,8 @@ class AddScanSerializer(StrictSerializer):
 
 
 class ChangeStatusSerializer(StrictSerializer):
-    status = serializers.ChoiceField(choices=("present", "half_day", "absent"),
-                                     help_text="present, half_day or absent.")
+    status = serializers.ChoiceField(choices=("present", "absent"),
+                                     help_text="present or absent.")
     reason = serializers.CharField(help_text="Why - kept with the change.")
 
 

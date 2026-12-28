@@ -74,7 +74,7 @@ class ShiftForm(StyledFormMixin, forms.ModelForm):
             "grace_in_minutes": "Late grace (minutes)",
             "grace_out_minutes": "Leaving early grace (minutes)",
             "minimum_full_day_minutes": "Full day needs (minutes)",
-            "minimum_half_day_minutes": "Half day needs (minutes)",
+            "minimum_half_day_minutes": "Absent below (minutes)",
             "default_break_minutes": "Break (minutes)",
             "break_is_paid": "The break is paid",
             "overtime_after_minutes": "Overtime starts after (minutes)",
@@ -97,11 +97,12 @@ class ShiftForm(StyledFormMixin, forms.ModelForm):
                 "away. Time making up for coming late comes first, when the company counts it."
             ),
             "minimum_full_day_minutes": (
-                "Worked minutes needed for a full present day. Cannot exceed the "
-                "shift length."
+                "Worked less than this, the day is still present but is paid for the hours "
+                "worked. Cannot exceed the shift length."
             ),
             "minimum_half_day_minutes": (
-                "Worked minutes needed for a half day. Less than this is absent."
+                "Only used when \"Anyone who came in is present\" is off in the attendance "
+                "settings: worked less than this is absent."
             ),
         }
 
@@ -175,7 +176,7 @@ class AttendanceSettingsForm(StyledFormMixin, forms.ModelForm):
             "missing_punch_policy": "When a punch is missing",
             "punch_pairing_strategy": "Check-in and check-out",
             "late_made_up_after_shift": "Staying after the shift makes up for coming late",
-            "came_in_is_half_day": "Anyone who came in gets at least a half day",
+            "came_in_is_half_day": "Anyone who came in is present",
         }
         help_texts = {
             "late_made_up_after_shift": (
@@ -185,8 +186,9 @@ class AttendanceSettingsForm(StyledFormMixin, forms.ModelForm):
                 "after\" minutes. On time and staying late is all overtime, as before."
             ),
             "came_in_is_half_day": (
-                "Absent only when they never came. Someone who came in but worked "
-                "less than the shift's half day gets a half day, not absent."
+                "Absent only when they never came. A short day is present too, and is paid "
+                "for the hours worked. Off: someone who worked less than the shift's "
+                "\"absent below\" minutes is absent."
             ),
             "punch_pairing_strategy": (
                 "Alternate: every scan counts - out and back in is a break, and the "

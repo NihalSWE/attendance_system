@@ -33,7 +33,7 @@ class ShiftSerializer(serializers.Serializer):
     minimum_full_day_minutes = serializers.IntegerField(
         help_text="Worked minutes needed for a full present day.")
     minimum_half_day_minutes = serializers.IntegerField(
-        help_text="Worked minutes needed for a half day; less is absent.")
+        help_text="Only when came_in_is_half_day is off: worked less than this is absent.")
     default_break_minutes = serializers.IntegerField(help_text="The break it allows, in minutes.")
     break_is_paid = serializers.BooleanField(help_text="The break counts as worked time.")
     overtime_after_minutes = serializers.IntegerField(
@@ -59,7 +59,7 @@ class ShiftInputSerializer(StrictSerializer):
         min_value=0, required=False,
         help_text="Worked minutes for a full day; not more than the shift's length.")
     minimum_half_day_minutes = serializers.IntegerField(
-        min_value=0, required=False, help_text="Worked minutes for a half day.")
+        min_value=0, required=False, help_text="Only when came_in_is_half_day is off: less is absent.")
     default_break_minutes = serializers.IntegerField(
         min_value=0, required=False, help_text="The break, e.g. 60 (0).")
     break_is_paid = serializers.BooleanField(required=False,
@@ -85,7 +85,7 @@ class SettingsSerializer(serializers.Serializer):
         help_text="Time after the shift first makes up for coming late; only the rest is "
                   "overtime.")
     came_in_is_half_day = serializers.BooleanField(
-        help_text="Anyone who came in gets at least a half day: absent only when they never "
+        help_text="Anyone who came in is present: absent only when they never "
                   "came.")
 
 
@@ -105,7 +105,7 @@ class SettingsInputSerializer(StrictSerializer):
         required=False,
         help_text="Time after the shift first makes up for coming late (default true).")
     came_in_is_half_day = serializers.BooleanField(
-        required=False, help_text="Anyone who came in gets at least a half day (default true).")
+        required=False, help_text="Anyone who came in is present (default true).")
 
 
 class DepartmentShiftSerializer(serializers.Serializer):

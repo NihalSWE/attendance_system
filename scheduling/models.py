@@ -101,9 +101,9 @@ class Shift(TenantOwned, ActorTracked):
         """Why this shift's full day is out of a normal day's reach, or "".
 
         Allowed - a company may mean it - but said out loud: a full day that
-        needs every minute of the shift turns a minute late into a half day
-        (2026-10-06: a 12-hour shift with a one-hour unpaid break needed 720
-        minutes, and a man who worked almost 12 hours got a half day).
+        needs every minute of the shift leaves no room for a minute late, and
+        one that needs more takes overtime to fill the difference (2026-10-06:
+        a 12-hour shift with a one-hour unpaid break needed 720 minutes).
         """
         full, most = self.minimum_full_day_minutes or 0, self.working_minutes
         if not full or most <= 0 or full < most:
@@ -111,11 +111,11 @@ class Shift(TenantOwned, ActorTracked):
         if full > most:
             return (f"A full day needs {full} minutes, but this shift has {most} minutes "
                     f"of work at most once its {self.default_break_minutes}-minute unpaid "
-                    f"break is taken off: every day will be a half day, even one made up "
-                    f"after the shift. Lower the "
+                    f"break is taken off: time after the shift fills the difference "
+                    f"before any of it is overtime. Lower the "
                     f"full day below {most}.")
         return (f"A full day needs all {most} working minutes of this shift: a minute "
-                f"late or a minute early beyond the graces makes it a half day, unless it "
+                f"late or a minute early beyond the graces is not paid, unless it "
                 f"is made up after the shift. Lower it to leave some room.")
 
     def clean(self):
@@ -189,8 +189,8 @@ class CompanyAttendanceSettings(TenantOwned, ActorTracked):
     # evening: the evening fills the day up to the shift's normal work first,
     # and only what is left is overtime.
     late_made_up_after_shift = models.BooleanField(default=True)
-    # Absent only when they never came: someone who came in gets at least a
-    # half day, however short the day was.
+    # Absent only when they never came: someone who came in is present, however
+    # short the day was (a half day until 2026-12-28, hence the name).
     came_in_is_half_day = models.BooleanField(default=True)
     device_attendance_scope = models.CharField(
         max_length=32,

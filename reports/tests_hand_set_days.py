@@ -35,7 +35,7 @@ class HandSetDaysTests(ReportCase):
         codes = clerk[2:2 + 31]
         self.assertEqual(codes.count("P*"), 2)
         self.assertEqual(clerk[2 + 31], 2)                         # Present
-        self.assertEqual(clerk[2 + 31 + 3], self.absent_before - 2)  # Absent
+        self.assertEqual(clerk[2 + 31 + 2], self.absent_before - 2)  # Absent
         self.assertIn("* set by hand", result.legend)
         page = self.open("monthly-attendance", **AUGUST)
         self.assertContains(page, "set by hand on Attendance &gt; Summary")
@@ -48,7 +48,7 @@ class HandSetDaysTests(ReportCase):
             counts = run.records.get(employee=self.clerk).calculation_snapshot["counts"]
         rows = self.rows("custom-attendance", date_from=FIRST.isoformat(), date_to=LAST.isoformat())
         clerk = self.clerk_row(rows)
-        self.assertEqual((clerk[5], clerk[8]), (counts.get("present", 0), counts.get("absent", 0)))
+        self.assertEqual((clerk[5], clerk[7]), (counts.get("present", 0), counts.get("absent", 0)))
 
     def test_absent_and_one_status_reports_follow(self):
         absent = self.clerk_row(self.rows("monthly-absent", **AUGUST))

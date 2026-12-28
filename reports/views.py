@@ -50,7 +50,7 @@ def _choices(company_id, scope, report):
                          "withdrawn")
         ]
     if "status" in report.extras:
-        choices["statuses"] = AttendanceRecord.AttendanceStatus.choices
+        choices["statuses"] = AttendanceRecord.STATUS_CHOICES
     return choices
 
 

@@ -59,7 +59,7 @@ class MonthEditTests(CorrectionTestCase):
         self.assertEqual(self.client.get(self.url).context["totals"]["late"], 0)
 
     def test_no_reason_saves_nothing(self):
-        page = self.client.post(self.url, {f"status_{TUESDAY.isoformat()}": "half_day", "reason": ""})
+        page = self.client.post(self.url, {f"status_{TUESDAY.isoformat()}": "present", "reason": ""})
         self.assertContains(page, "Say why: it is kept with every change.")
         self.assertEqual(self.record(TUESDAY).attendance_status, "absent")
 

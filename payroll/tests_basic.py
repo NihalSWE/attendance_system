@@ -154,17 +154,20 @@ class EndToEndTests(TestCase):
 
             monthly = PayrollRecord.objects.get(payroll_run=run, employee=self.monthly)
             counts = monthly.calculation_snapshot["counts"]
-            deducted_days = (
-                counts.get("absent", 0) + counts.get("unpaid_leave", 0)
-                + Decimal(counts.get("half_day", 0)) / 2
+            self.assertNotIn("half_day", {key for key, count in counts.items() if count})
+            deducted_days = counts.get("absent", 0) + counts.get("unpaid_leave", 0)
+            # A short day is present; only its missing hours are taken off.
+            short = sum(
+                (line.amount for line in monthly.lines.filter(code="SHORT_HOURS")), Decimal("0")
             )
+            self.assertGreater(short, 0)
             # Demo scans after 18:00 are overtime, approved automatically (A9).
             overtime = sum(
                 (line.amount for line in monthly.lines.filter(code="OVERTIME")), Decimal("0")
             )
             self.assertEqual(
                 monthly.net_pay,
-                (Decimal("30000") + overtime - Decimal(deducted_days) * 1000).quantize(Decimal("0.01")),
+                (Decimal("30000") + overtime - short - Decimal(deducted_days) * 1000).quantize(Decimal("0.01")),
             )
             self.assertEqual(counts["unpaid_leave"], 2)
             daily = PayrollRecord.objects.get(payroll_run=run, employee=self.daily)
@@ -213,8 +216,8 @@ class EndToEndTests(TestCase):
         self.assertTrue(deductions)
         for line in deductions:
             with self.subTest(line=line.code):
-                # A half day's missing hours: by the hour of the 9-hour shift.
-                hours = 9 if line.code == "HALF_DAY" else 1
+                # A short day's missing hours: by the hour of the 9-hour shift.
+                hours = 9 if line.code == "SHORT_HOURS" else 1
                 self.assertEqual(line.rate, (Decimal("30000") / 31 / hours).quantize(Decimal("0.0001")))
         self.assertEqual(
             record.net_pay,

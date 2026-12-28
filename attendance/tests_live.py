@@ -219,7 +219,7 @@ class FirstAndLastScanLiveTests(LiveTestCase):
         stored = self.record(day)
         self.assertTrue(stored.is_open)
         self.assertEqual(stored.last_out_at, datetime.datetime(2026, 8, 10, 15, tzinfo=DHAKA))
-        self.assertEqual(stored.attendance_status, "half_day")   # 6h, under the 400 min full day
+        self.assertEqual(stored.attendance_status, "present")   # they came in, however short
         self.assertEqual((stored.break_count, stored.early_out_minutes), (0, 180))
 
 

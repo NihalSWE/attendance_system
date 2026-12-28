@@ -18,7 +18,7 @@
                 {{ employee.full_name }} · {{ month_name }} {{ year }}
             </h1>
             <p class="page__sub">
-                Change any working day to present, half day or absent, and approve late arrivals.
+                Change any working day to present or absent, and approve late arrivals.
                 The totals are worked out from the days. Every change keeps its reason and can be
                 undone on the day's Fix page.
             </p>
@@ -40,7 +40,6 @@
                             <th class="numeric">Working days</th>
                             <th class="numeric">Present</th>
                             <th class="numeric">Late</th>
-                            <th class="numeric">Half day</th>
                             <th class="numeric">Absent</th>
                             <th class="numeric">Leave</th>
                             {% if totals.incomplete %}<th class="numeric">Incomplete</th>{% endif %}
@@ -52,7 +51,6 @@
                             <td class="numeric"><strong>{{ totals.working }}</strong></td>
                             <td class="numeric">{{ totals.present }}</td>
                             <td class="numeric">{{ totals.late }}</td>
-                            <td class="numeric">{{ totals.half_day }}</td>
                             <td class="numeric">{{ totals.absent }}</td>
                             <td class="numeric">{{ totals.leave }}</td>
                             {% if totals.incomplete %}<td class="numeric">{{ totals.incomplete }}</td>{% endif %}
@@ -103,6 +101,7 @@
                                 {% if row.editable %}
                                     <select class="input select js-select" name="status_{{ row.day|date:'Y-m-d' }}" aria-label="Status on {{ row.day|date:'d M' }}">
                                         {% if row.status == "incomplete" %}<option value="incomplete" selected>Incomplete - choose</option>{% endif %}
+                                        {% if row.status == "half_day" %}<option value="half_day" selected>Half day (set before)</option>{% endif %}
                                         {% for value, label in choices %}
                                             <option value="{{ value }}" {% if row.status == value %}selected{% endif %}>{{ label }}</option>
                                         {% endfor %}

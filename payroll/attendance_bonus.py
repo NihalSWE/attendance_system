@@ -11,7 +11,7 @@ from a month, so every month recalculates with its own rules):
 
 Who gets it: present on every working day of the period, or on at least the
 number of days set (never more than the period's working days). Present days
-are Present (late included) and days without a check-out; a half day, any
+are Present (late included) and days without a check-out; any
 leave and an absence are not. Holidays and weekly offs are not working days.
 Somebody who joined or left inside the period, was inactive in it, or was paid
 part of it by another run (moved between monthly and weekly) does not get it.

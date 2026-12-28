@@ -51,7 +51,7 @@ class SummaryTests(TwoPeople):
         url = reverse("payroll:attendance_summary")
         page = self.client.get(url, {**AUGUST, "show": "all"})
         self.assertContains(page, "<th>ID</th>", html=True)
-        self.assertContains(page, 'data-orderable="0,1,2,3,4,5,6,7,8,9,10"')
+        self.assertContains(page, 'data-orderable="0,1,2,3,4,5,6,7,8,9"')
         up = self.client.get(url, {**AUGUST, "show": "all", **TABLE, "order[0][column]": "0", "order[0][dir]": "asc"})
         self.assertEqual(self.first_cells(up), ["10", "E1"])
         down = self.client.get(url, {**AUGUST, "show": "all", **TABLE, "order[0][column]": "0",

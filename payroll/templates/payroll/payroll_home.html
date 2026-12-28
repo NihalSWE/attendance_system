@@ -332,7 +332,7 @@
                 <table data-server-table data-orderable="{{ server_table.orderable }}" data-length="{{ server_table.page.paginator.per_page }}" data-start="{{ server_table.start }}" data-query="{{ server_table.query }}" class="table salary__table">
                     <thead><tr>
                         <th>ID</th><th>Employee</th><th>Pay basis</th><th class="numeric">Rate</th><th class="numeric">Present</th>
-                        <th class="numeric">Half</th><th class="numeric">Absent</th><th class="numeric">Unpaid leave</th>
+                        <th class="numeric">Absent</th><th class="numeric">Unpaid leave</th>
                         <th class="numeric" title="Overtime hours paid">OT hours</th><th class="numeric" title="Overtime pay">OT pay</th>
                         <th class="numeric">Gross</th><th class="numeric">Deductions</th><th class="numeric">Net pay</th>
                         <th class="no-sort">Payslip</th>
@@ -344,8 +344,7 @@
                                 <td>{{ record.employee.full_name }}{% if record.calculation_snapshot.override %} <span class="ui-chip ui-chip--info" title="Present days set by hand">by hand</span>{% endif %}<span class="salary__code">{{ record.employee_assignment_at_period_end.department.name }}</span></td>
                                 <td>{{ record.calculation_snapshot.pay_basis|title }}</td>
                                 <td class="numeric">{{ record.calculation_snapshot.base_rate|money }}</td>
-                                <td class="numeric">{{ record.calculation_snapshot.counts.present|default:0 }}</td>
-                                <td class="numeric">{{ record.calculation_snapshot.counts.half_day|default:0 }}</td>
+                                <td class="numeric">{{ record.table_present }}</td>
                                 <td class="numeric">{{ record.calculation_snapshot.counts.absent|default:0 }}</td>
                                 <td class="numeric">{{ record.calculation_snapshot.counts.unpaid_leave|default:0 }}</td>
                                 <td class="numeric">{{ record.table_ot_hours|floatformat:"-2" }}</td>
@@ -358,7 +357,7 @@
                         {% endfor %}
                     </tbody>
                     <tfoot><tr class="salary__total">
-                        <td colspan="9">Total · {{ totals.employees }} employee{{ totals.employees|pluralize }}, {{ currency }}{% if not company_wide %}, in your branches{% endif %}</td>
+                        <td colspan="7">Total · {{ totals.employees }} employee{{ totals.employees|pluralize }}, {{ currency }}{% if not company_wide %}, in your branches{% endif %}</td>
                         <td class="numeric">{{ totals.ot_hours|floatformat:"-2" }}</td>
                         <td class="numeric">{{ totals.ot_pay|money }}</td>
                         <td class="numeric">{{ totals.gross|money }}</td>

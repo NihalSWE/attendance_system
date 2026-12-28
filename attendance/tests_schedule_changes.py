@@ -48,9 +48,8 @@ class ScheduleChangeTests(tests_live.LiveTestCase):
 
     def test_a_changed_shift_is_measured_on_the_next_read(self):
         self.assertEqual(self.read().attendance_status, AttendanceRecord.AttendanceStatus.PRESENT)
-        self.edit_shift(minimum_full_day_minutes=500)
-        self.assertEqual(self.read().attendance_status,
-                         AttendanceRecord.AttendanceStatus.HALF_DAY)
+        self.edit_shift(start_time=datetime.time(8))
+        self.assertEqual(self.read().late_minutes, 50)          # in at 9: an hour late, less the grace
 
     def test_renaming_a_shift_rebuilds_nothing(self):
         settle_due(self.company.pk)       # what setting the company shift up made due
@@ -77,14 +76,13 @@ class ScheduleChangeTests(tests_live.LiveTestCase):
         with use_company(self.company):
             strict = Shift.objects.create(
                 company=self.company, code="STR", name="Strict",
-                start_time=datetime.time(9), end_time=datetime.time(18),
-                scheduled_minutes=540, minimum_full_day_minutes=500,
+                start_time=datetime.time(8), end_time=datetime.time(18),
+                scheduled_minutes=600, minimum_full_day_minutes=500,
                 minimum_half_day_minutes=200)
         schedule.set_employee_shift(
             actor=self.admin, company_id=self.company.pk,
             values={"employee": self.employee, "shift": strict, "first_day": self.day})
-        self.assertEqual(self.read().attendance_status,
-                         AttendanceRecord.AttendanceStatus.HALF_DAY)
+        self.assertEqual(self.read().late_minutes, 60)          # in at 9, his shift starts at 8
 
     def test_an_old_date_reaches_back_to_last_month_only(self):
         this_month = self.today.replace(day=1)

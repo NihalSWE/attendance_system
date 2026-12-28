@@ -242,11 +242,11 @@ def _add_scan(*, actor, membership, company_id, employee_id, work_date, at, reas
 
 
 def change_status(*, actor, company_id, employee_id, work_date, status, reason):
-    """Say what the day was: present, half day or absent."""
+    """Say what the day was: present or absent."""
     membership = require_corrector(actor, company_id, employee_id, work_date)
     reason = _clean_reason(reason)
     if status not in AttendanceCorrection.SETTABLE_STATUSES:
-        raise ValidationError({"status": "Choose present, half day or absent."})
+        raise ValidationError({"status": "Choose present or absent."})
     _refuse_if_locked(company_id, work_date)
 
     with transaction.atomic(), use_company(company_id):

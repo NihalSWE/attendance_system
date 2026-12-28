@@ -5,8 +5,9 @@ day of the month (up to today) one ``AttendanceRecord`` is written:
 
 - a day on approved leave            -> leave, payable by its pay percentage
 - a holiday / weekly off             -> holiday / weekly off, payable if paid
-- a working day with IN and OUT      -> present / half day / absent by the
-                                        shift's full-day and half-day minutes
+- a working day with IN and OUT      -> present: they came in (2026-12-28; a
+                                        short day is paid for its hours,
+                                        payroll.services)
 - a working day with only one punch  -> "incomplete" (counted as present, and
                                         flagged) or absent, per the company's
                                         missing-punch setting
@@ -235,14 +236,16 @@ def _classify_working_day(shift, settings, day, *, scheduled_start=None,
     if not full or worked >= full:
         status, fraction = AttendanceRecord.AttendanceStatus.PRESENT, ONE
     elif half and worked >= half:
-        status, fraction = AttendanceRecord.AttendanceStatus.HALF_DAY, HALF
+        # There is no half day any more (the user, 2026-12-28: "if he comes to
+        # office he will be present"): salary pays a short day by its hours.
+        status, fraction = AttendanceRecord.AttendanceStatus.PRESENT, ONE
     elif getattr(settings, "came_in_is_half_day", False) and (
             scheduled_end is None or day.first_in_at is None
             or day.first_in_at < scheduled_end):
         # They came in: absent is only for a day nobody came (company setting).
         # Came in means a scan before the shift ended - a lone scan in the
         # evening is not coming to work (Arfan, 4 Oct: one scan at 20:15).
-        status, fraction = AttendanceRecord.AttendanceStatus.HALF_DAY, HALF
+        status, fraction = AttendanceRecord.AttendanceStatus.PRESENT, ONE
     else:
         status, fraction = AttendanceRecord.AttendanceStatus.ABSENT, NONE
 

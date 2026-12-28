@@ -7426,3 +7426,23 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
   be generated again before approval; a draft with half days changes when generated again.
 - The Overtime page and report stay day by day and say so when a switch is on.
 - Tests: `payroll/tests_hours.py`; half-day amounts updated in basic, settings and attendance bonus.
+
+### No half day any more: whoever comes in is present — 2026-12-28
+
+- The user's rule: "if he comes to office he will be present". A working day with a scan before the shift's end is
+  **Present**, however short. Still absent: nobody came, or one lone scan after the shift ended; and, as before,
+  a day without a check-out where the company set those to absent.
+- **Pay does not change.** A present day shorter than the shift's *Full day needs* minutes is paid for the hours
+  worked ("Short days (3), only the hours not worked"); above that it is a full day. Compared on the local copy
+  of the October salary: 227 payslips, switches on and off, no difference.
+- **Attendance bonus changes**: it counts present days, so a short day now counts too.
+- **Old days**: migration **attendance 0013** turns stored half days into present. Left alone: a day marked half day
+  by hand, and days in a finalised salary. Reports and calendar read them at once; a draft salary says attendance
+  changed and has to be generated again.
+- Gone from the calendar totals, Edit month, Attendance -> Summary, Salary page, Employee page, Ask, and all
+  reports (column, legend, filter). An old half day that was kept is counted as present in the totals. "Half day"
+  cannot be chosen when changing a day; the API refuses it. Half-day *leave* is unchanged.
+- Settings: "Anyone who came in is present" (was "at least a half day"); a shift's "Half day needs" is now
+  "Absent below", used only when that setting is off.
+- The Salary page's total row is lined up with its columns again.
+- Tests: `payroll/tests_came_in.py`.

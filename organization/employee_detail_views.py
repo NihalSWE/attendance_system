@@ -28,7 +28,6 @@ from organization.views import _company_or_redirect
 #: The month summary, in the order a person reads it.
 MONTH_ROWS = (
     (AttendanceRecord.AttendanceStatus.PRESENT, "Present"),
-    (AttendanceRecord.AttendanceStatus.HALF_DAY, "Half day"),
     (AttendanceRecord.AttendanceStatus.ABSENT, "Absent"),
     (AttendanceRecord.AttendanceStatus.INCOMPLETE, "No check-out"),
     (AttendanceRecord.AttendanceStatus.LEAVE, "Leave"),
@@ -279,7 +278,10 @@ def _profile(request, company_id, pk, *, personal=None, photo=None, open_dialog=
         sections.update(_actions(request, company_id, page, bound or {}, may_record_leave))
     context = {
         **page,
-        "month_rows": [(label, counts.get(status, 0)) for status, label in MONTH_ROWS],
+        "month_rows": [(label, counts.get(status, 0) + (
+            # A half day kept from before 2026-12-28 was somebody who came in.
+            counts.get(AttendanceRecord.AttendanceStatus.HALF_DAY, 0) if label == "Present" else 0))
+            for status, label in MONTH_ROWS],
         # The Calendar opens only people placed in branches whose attendance
         # the viewer may see (A12 part 7).
         "calendar_url": (

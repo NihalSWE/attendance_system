@@ -42,7 +42,6 @@ class ChangeStatusForm(StyledFormMixin, forms.Form):
         label="The day was",
         choices=(
             ("present", "Present"),
-            ("half_day", "Half day"),
             ("absent", "Absent"),
         ),
     )

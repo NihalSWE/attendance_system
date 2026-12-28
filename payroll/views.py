@@ -145,14 +145,17 @@ def payroll_home(request):
                       # The Employee ID sorts as a number: 9, 10, 100 (2026-11-04).
                       table_code_sort=code_sort_key("employee_assignment_at_period_end__employee_code"),
                 **{f"table_{key}": Coalesce(Cast(KT(f"calculation_snapshot__counts__{key}"), IntegerField()), 0)
-                   for key in ("present", "half_day", "absent", "unpaid_leave")})
+                   for key in ("absent", "unpaid_leave")},
+                # Half days (before 2026-12-28) are people who came in.
+                table_present=Coalesce(Cast(KT("calculation_snapshot__counts__present"), IntegerField()), 0)
+                + Coalesce(Cast(KT("calculation_snapshot__counts__half_day"), IntegerField()), 0))
             .order_by("employee__first_name", "employee__last_name"),
             search=("employee__first_name", "employee__last_name", "calculation_snapshot__pay_basis",
                     "employee_assignment_at_period_end__employee_code",
                     "employee_assignment_at_period_end__department__name"),
             order=("table_code_sort", ("employee__first_name", "employee__last_name"),
                    "calculation_snapshot__pay_basis", "table_rate",
-                   "table_present", "table_half_day", "table_absent",
+                   "table_present", "table_absent",
                    "table_unpaid_leave", "table_ot_hours", "table_ot_pay",
                    "gross_earnings", "total_deductions", "net_pay", None))
 
@@ -1128,7 +1131,7 @@ def rules_summary(rules):
     return [
         ("One day's pay for absence deductions", per_day),
         ("Absence", Version.AbsenceDeduction(rules.absence_method).label),
-        ("A half day", "Paid for the hours worked"),
+        ("A short day", "Present, and paid for the hours worked"),
         ("A day without a check-out", incomplete),
         (
             "Paid holidays and weekly offs",

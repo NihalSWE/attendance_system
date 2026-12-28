@@ -177,12 +177,15 @@ class FixingTests(AttendanceApiTestCase):
 
     def test_change_status_and_accept_review(self):
         changed = self.api("POST", self.day_path(self.open_day, "change-status"),
-                           {"status": "half_day", "reason": "Left for the client"})
+                           {"status": "absent", "reason": "Left for the client"})
         self.assertEqual(changed.status_code, 200, changed.content)
-        self.assertEqual(changed.json()["day"]["status"], "half_day")
+        self.assertEqual(changed.json()["day"]["status"], "absent")
         wrong = self.api("POST", self.day_path(self.open_day, "change-status"),
                          {"status": "leave", "reason": "x"})
         self.assertIn("status", self.fields(wrong))
+        gone = self.api("POST", self.day_path(self.open_day, "change-status"),
+                        {"status": "half_day", "reason": "x"})
+        self.assertIn("status", self.fields(gone))
 
     def test_accept_a_day_as_it_is(self):
         accepted = self.api("POST", self.day_path(self.open_day, "accept-review"),

@@ -27,14 +27,14 @@ S = AttendanceRecord.AttendanceStatus
 WORKING = (S.PRESENT, S.HALF_DAY, S.INCOMPLETE)
 
 #: One letter or two per day on the weekly and monthly grids.
-CODES = {S.PRESENT: "P", S.HALF_DAY: "HD", S.ABSENT: "A", S.LEAVE: "LV",
+CODES = {S.PRESENT: "P", S.HALF_DAY: "P", S.ABSENT: "A", S.LEAVE: "LV",
          S.HOLIDAY: "H", S.WEEKLY_OFF: "W", S.INCOMPLETE: "IN", S.INACTIVE: "IA"}
-LEGEND = ("P present · LT present, came late · HD half day · A absent · LV leave · "
+LEGEND = ("P present · LT present, came late · A absent · LV leave · "
           "H holiday · W weekly off · IN incomplete (no check-out) · IA inactive · "
           "* set by hand (Attendance -> Summary) · blank: no record")
 #: The grid's letters, their words and colours, for the page's legend.
 LEGEND_ITEMS = [
-    ("P", "Present", "success"), ("LT", "Came late", "warning"), ("HD", "Half day", "warning"),
+    ("P", "Present", "success"), ("LT", "Came late", "warning"),
     ("A", "Absent", "danger"), ("LV", "Leave", "info"), ("H", "Holiday", "info"),
     ("W", "Weekly off", "neutral"), ("IN", "No check-out", "warning"),
     ("IA", "Inactive", "neutral"),
@@ -245,8 +245,8 @@ def totals(days):
     statuses = Counter(record.attendance_status for record in days)
     working = [record for record in days if record.attendance_status in WORKING]
     return {
-        "present": statuses[S.PRESENT] + statuses[S.INCOMPLETE],
-        "half_day": statuses[S.HALF_DAY],
+        # A half day kept from before 2026-12-28 was somebody who came in.
+        "present": statuses[S.PRESENT] + statuses[S.INCOMPLETE] + statuses[S.HALF_DAY],
         "absent": statuses[S.ABSENT],
         "leave": statuses[S.LEAVE],
         "off": statuses[S.HOLIDAY] + statuses[S.WEEKLY_OFF],
@@ -270,8 +270,8 @@ def status_summary(days):
     working = [record for record in days if record.attendance_status in WORKING]
     late = sum(1 for record in working if record.late_minutes)
     summary = [
-        ("Days", len(days)), ("Present", statuses[S.PRESENT] + statuses[S.INCOMPLETE]),
-        ("Late", late), ("Half day", statuses[S.HALF_DAY]), ("Absent", statuses[S.ABSENT]),
+        ("Days", len(days)), ("Present", statuses[S.PRESENT] + statuses[S.INCOMPLETE] + statuses[S.HALF_DAY]),
+        ("Late", late), ("Absent", statuses[S.ABSENT]),
         ("Leave", statuses[S.LEAVE]),
         ("Holiday / weekly off", statuses[S.HOLIDAY] + statuses[S.WEEKLY_OFF]),
     ]
@@ -337,7 +337,7 @@ def _grid(ctx):
     columns = PERSON + [Column(f"{day:%a}"[:2] + f" {day.day}", True, 0.55, kind="code",
                                today=day == today) for day in f.days] + [
         Column("Present", True, 0.8, kind="number"), Column("Late", True, 0.7, kind="number"),
-        Column("Half", True, 0.7, kind="number"), Column("Absent", True, 0.8, kind="number"),
+        Column("Absent", True, 0.8, kind="number"),
         Column("Leave", True, 0.8, kind="number"), Column("Off", True, 0.7, kind="number"),
         Column("Worked", True, 0.9, kind="duration"),
         Column("Late (min)", True, 0.8, kind="number"),
@@ -351,7 +351,7 @@ def _grid(ctx):
         on = {record.work_date: record for record in own}
         t = totals(own)
         rows.append(person(first) + [code_of(on.get(day)) for day in f.days] + [
-            t["present"], t["late_days"], t["half_day"], t["absent"], t["leave"], t["off"],
+            t["present"], t["late_days"], t["absent"], t["leave"], t["off"],
             hm(t["worked"]), t["late_minutes"], t["early_out_minutes"], t["times_out"],
             hm(t["time_out"]), hm(t["overtime"])])
     return Result(columns=columns, rows=rows, summary=status_summary(days), legend=LEGEND,
@@ -367,7 +367,7 @@ monthly_attendance = _grid
 def custom_attendance(ctx):
     """Any range; every day, or one line per person. Optionally one status."""
     status = ctx.filters.extra.get("status", "")
-    where = {"attendance_status": status} if status in S.values else {}
+    where = {"attendance_status__in": (S.PRESENT, S.HALF_DAY) if status == S.PRESENT else (status,)} if status in S.values else {}
     days = list(records(ctx, **where))
     if ctx.filters.extra.get("view") == "detail":
         return Result(columns=_day_columns(with_date=True),
@@ -377,13 +377,13 @@ def custom_attendance(ctx):
     for first, own in by_employee(days):
         t = totals(own)
         rows.append(person(first) + [_branch(first), department(first), len(own),
-                    t["present"], t["late_days"], t["half_day"], t["absent"], t["leave"],
+                    t["present"], t["late_days"], t["absent"], t["leave"],
                     t["off"], hm(t["worked"]), t["late_minutes"], t["early_out_minutes"],
                     t["times_out"], hm(t["time_out"]), hm(t["overtime"])])
     return Result(
         columns=PERSON + PLACE + [
             Column("Days", True, 0.7, kind="number"), Column("Present", True, 0.8, kind="number"),
-            Column("Late", True, 0.7, kind="number"), Column("Half day", True, 0.8, kind="number"),
+            Column("Late", True, 0.7, kind="number"),
             Column("Absent", True, 0.8, kind="number"), Column("Leave", True, 0.8, kind="number"),
             Column("Holiday / off", True, 0.9, kind="number"),
             Column("Worked", True, 0.9, kind="duration"),
