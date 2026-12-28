@@ -31,8 +31,8 @@ class SalaryRulesSerializer(serializers.Serializer):
                                                              "weekly offs.")
     hourly_paid_days_off = serializers.BooleanField(help_text="Hourly staff paid their shift "
                                                               "hours on them.")
-    money_rounding_increment = serializers.CharField(help_text="Round net salary to: 0.01, 1, 5 "
-                                                               "or 10.")
+    money_rounding_increment = serializers.CharField(help_text="Round net salary to: 1 (whole, "
+                                                               "rounded up), 5 or 10.")
     money_rounding_mode = serializers.CharField(help_text="half_up, up or down.")
     allow_negative_net_pay = serializers.BooleanField(help_text="Net salary may go below zero.")
     maximum_period_deduction_percent = serializers.DecimalField(
@@ -97,7 +97,7 @@ class SalaryRulesInputSerializer(StrictSerializer):
                                          help_text="pay_full, pay_half or unpaid.")
     daily_paid_days_off = _optional(serializers.BooleanField, help_text="true or false.")
     hourly_paid_days_off = _optional(serializers.BooleanField, help_text="true or false.")
-    money_rounding_increment = _optional(serializers.CharField, help_text="0.01, 1, 5 or 10.")
+    money_rounding_increment = _optional(serializers.CharField, help_text="1, 5 or 10.")
     money_rounding_mode = _optional(serializers.CharField, help_text="half_up, up or down.")
     allow_negative_net_pay = _optional(serializers.BooleanField, help_text="true or false.")
     maximum_period_deduction_percent = _optional(serializers.DecimalField, max_digits=6,

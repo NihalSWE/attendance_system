@@ -17,8 +17,8 @@ from payroll.policy import plain
 Version = PayrollPolicyVersion
 
 ROUNDING_STEPS = (
-    ("0.01", "Exact amount (no rounding)"),
-    ("1", "Whole units (1)"),
+    # Every salary amount is already whole (payroll/rounding.py, 2026-12-28).
+    ("1", "Whole taka, always rounded up"),
     ("5", "Nearest 5"),
     ("10", "Nearest 10"),
 )
@@ -31,6 +31,14 @@ BONUS_RULES = {
     "week": (("all", "Present every working day of the week (100%)"),
              ("min", "Present at least a number of days")),
 }
+
+
+class RoundingStepField(forms.TypedChoiceField):
+    """"0.01" was "exact amount" until 2026-12-28; it now means whole taka."""
+
+    def to_python(self, value):
+        value = super().to_python(value)
+        return "1" if value == "0.01" else value
 
 
 class SalaryRulesForm(StyledFormMixin, forms.Form):
@@ -79,11 +87,12 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
     hourly_paid_days_off = forms.BooleanField(
         required=False, label="Pay hourly staff their shift hours on paid holidays and weekly offs",
     )
-    money_rounding_increment = forms.TypedChoiceField(
+    money_rounding_increment = RoundingStepField(
         label="Round net salary to", choices=ROUNDING_STEPS, coerce=Decimal,
     )
     money_rounding_mode = forms.ChoiceField(
         label="Rounding direction", choices=Version.RoundingMode.choices,
+        help_text="Only used with 5 or 10.",
     )
     allow_negative_net_pay = forms.BooleanField(
         required=False, label="Allow a salary below zero when deductions are larger than pay",
@@ -179,7 +188,7 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
             "incomplete_day_treatment": version.config("incomplete_day_treatment"),
             "daily_paid_days_off": version.config("daily_paid_days_off"),
             "hourly_paid_days_off": version.config("hourly_paid_days_off"),
-            "money_rounding_increment": plain(version.money_rounding_increment),
+            "money_rounding_increment": plain(max(version.money_rounding_increment, Decimal("1"))),
             "money_rounding_mode": version.money_rounding_mode,
             "allow_negative_net_pay": version.allow_negative_net_pay,
             "maximum_period_deduction_percent": (

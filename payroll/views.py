@@ -1116,8 +1116,9 @@ def rules_summary(rules):
         Decimal("0"): "Not paid",
     }[rules.incomplete_pay]
     step = policy.plain(rules.rounding_increment)
-    if rules.rounding_increment == Decimal("0.01"):
-        rounding = "Exact amount, not rounded"
+    if rules.rounding_increment <= 1:
+        # Every amount is already whole (payroll/rounding.py, 2026-12-28).
+        rounding = "Whole taka, always rounded up"
     elif rules.rounding_mode == Version.RoundingMode.UP:
         rounding = f"Rounded up to a multiple of {step}"
     elif rules.rounding_mode == Version.RoundingMode.DOWN:

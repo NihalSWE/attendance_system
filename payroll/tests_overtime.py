@@ -262,8 +262,8 @@ class SalaryTests(OvertimeBase):
         with use_company(self.company):
             payslip = run.records.get(employee=self.employee)
             lines = {l.code: l for l in payslip.lines.all()}
-        # 30,000 / 30 = 1,000 a day; a 9-hour shift -> 111.11 an hour; 1.5 h x2.
-        self.assertEqual(lines["OVERTIME"].amount, Decimal("333.33"))
+        # 30,000 / 30 = 1,000 a day; a 9-hour shift -> 111.11 an hour; 1.5 h x2, rounded up.
+        self.assertEqual(lines["OVERTIME"].amount, Decimal("334.00"))
         self.assertEqual(payslip.calculation_snapshot["overtime"][0]["paid_minutes"], 90)
 
     def test_salary_pays_automatic_overtime_without_anyone_approving(self):
@@ -271,8 +271,8 @@ class SalaryTests(OvertimeBase):
         run = generate_payroll(actor=self.admin, company_id=self.company.pk, year=2026, month=8)
         with use_company(self.company):
             line = run.records.get(employee=self.employee).lines.get(code="OVERTIME")
-        # 2 h x 111.11 x 2.
-        self.assertEqual(line.amount, Decimal("444.44"))
+        # 2 h x 111.11 x 2, rounded up.
+        self.assertEqual(line.amount, Decimal("445.00"))
 
     def test_an_open_session_pays_nothing_until_decided(self):
         self.work(MONDAY, (9, 0), (18, 0), (19, 0))

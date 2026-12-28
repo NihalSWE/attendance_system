@@ -62,8 +62,8 @@ class FormulaTests(TestCase):
 
     def test_hourly_pays_hours_worked_plus_paid_leave_hours(self):
         result = calculate_pay("hourly", Decimal("100"), self.month())
-        # 20 x 8h + 260 min = 164.33h, plus 8h paid leave
-        self.assertEqual(result["net"], Decimal("17233.33"))
+        # 20 x 8h + 260 min = 164.33h, plus 8h paid leave: 17,233.33, rounded up.
+        self.assertEqual(result["net"], Decimal("17234.00"))
 
     def test_monthly_salary_for_part_of_the_month_pays_the_employed_days(self):
         result = calculate_pay("monthly", Decimal("30000"), [day(S.PRESENT)] * 15,

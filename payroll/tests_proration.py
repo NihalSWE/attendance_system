@@ -4,7 +4,8 @@ import datetime
 from decimal import Decimal
 
 from common.tenant import use_company
-from payroll.services import generate_payroll, money
+from payroll.rounding import earned
+from payroll.services import generate_payroll
 from payroll.tests_overtime import OvertimeBase
 
 
@@ -25,7 +26,7 @@ class ProrationTests(OvertimeBase):
         self.work(datetime.date(2026, 8, 17), (9, 0), (18, 0))
         self.set_dates(joining_date=datetime.date(2026, 8, 16))
         record, basic = self.basic()
-        self.assertEqual(basic.amount, money(Decimal("30000") * 16 / 31))
+        self.assertEqual(basic.amount, earned(Decimal("30000") * 16 / 31))
         self.assertIn("16 of 31 days employed", basic.description)
         self.assertEqual(record.calculation_snapshot["employed_days"], 16)
 
@@ -35,7 +36,7 @@ class ProrationTests(OvertimeBase):
         self.assertEqual((basic.amount, basic.description), (Decimal("30000.00"), "Basic salary"))
         self.set_dates(leaving_date=datetime.date(2026, 8, 10))
         _, basic = self.basic()
-        self.assertEqual(basic.amount, money(Decimal("30000") * 10 / 31))
+        self.assertEqual(basic.amount, earned(Decimal("30000") * 10 / 31))
 
 
 class InactiveDaysTests(ProrationTests):
@@ -77,8 +78,8 @@ class InactiveDaysTests(ProrationTests):
                 .values_list("attendance_status", flat=True))
         self.assertEqual(statuses, {"inactive"})
         self.assertEqual(basic.amount, Decimal("30000.00"))
-        self.assertEqual(lines["INACTIVE"].amount, money(Decimal("30000") * 3 / 31))
+        self.assertEqual(lines["INACTIVE"].amount, Decimal("2903.00"))
         self.assertIn("Inactive days (3 of 31 days)", lines["INACTIVE"].description)
-        self.assertEqual(lines["HR"].amount, money(Decimal("3100") * 28 / 31))
+        self.assertEqual(lines["HR"].amount, Decimal("2800.00"))
         # Inactive days are not counted absent on top.
         self.assertEqual(record.calculation_snapshot["counts"].get("inactive"), 3)

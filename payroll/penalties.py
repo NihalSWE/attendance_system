@@ -39,6 +39,7 @@ from common.services import create_validated
 from common.tenant import use_company
 from organization.services import require_structure_manager
 from payroll.models import AttendancePenaltyRule
+from payroll.rounding import deducted
 
 Rule = AttendancePenaltyRule
 Status = AttendanceRecord.AttendanceStatus
@@ -242,7 +243,7 @@ def _scale(occurrences, cap, reason):
 
 def assess(penalty_rules, records, pay, gross=None, max_percent=None, waived=frozenset(),
            employee_key=""):
-    """All penalties for one employee's month, amounts rounded to the cent.
+    """All penalties for one employee's month, amounts rounded down to whole taka.
 
     ``waived`` holds occurrence identities a person waived; they are skipped.
     """
@@ -274,7 +275,7 @@ def assess(penalty_rules, records, pay, gross=None, max_percent=None, waived=fro
     if max_percent is not None and gross is not None:
         _scale(occurrences, Decimal(gross) * Decimal(max_percent) / Decimal("100"), "monthly limit")
     for occurrence in occurrences:
-        occurrence.amount = money(occurrence.amount)
+        occurrence.amount = deducted(occurrence.amount)
     return [o for o in occurrences if o.amount > 0]
 
 

@@ -7385,3 +7385,18 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
   Offered only people of the page's kind (weekly group or Monthly staff, as when placed), in the viewer's
   branches; not on a period waiting for approval or finalised.
 - Tests: `payroll/tests_late_placed.py`. No migration.
+
+### Whole-taka salary amounts — 2026-12-28
+
+- Agreed with the user: no salary amount carries paisa. What a person earns is rounded **up**
+  (4,500.25 -> 4,501.00), what is taken from them is rounded **down** (333.33 -> 333.00), so nobody is paid
+  less than their exact pay. Only a line's final amount is rounded; the day / hour / overtime **rate** keeps
+  its decimals (overtime rate: to be discussed next). Salary only: inventory, sales and purchasing unchanged.
+- `payroll/rounding.py` (`earned`, `deducted`), used by every pay line, allowance, recurring or one-time
+  deduction, overtime, attendance bonus, penalty and LFA (an LFA never goes over its most-allowed amount).
+- A monthly salary deducted in full still pays 0: the last deduction takes the taka the rounding left.
+- Salary settings: "Exact amount (no rounding)" is gone; the choice is whole taka, nearest 5 or nearest 10
+  (a stored or posted 0.01 means whole taka).
+- Drafts change when they are generated again; finalised months keep what was paid. No migration.
+- Tests: `payroll/tests_rounding.py`; expected amounts updated in basic, overtime, proration, salary change,
+  components and settings.
