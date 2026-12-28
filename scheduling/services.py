@@ -166,7 +166,7 @@ def _apply_shift_values(shift, values):
         )
     if shift.minimum_half_day_minutes > shift.minimum_full_day_minutes:
         errors["minimum_half_day_minutes"] = (
-            "A half day cannot need more minutes than a full day."
+            "This cannot be more than the minutes a full day needs."
         )
     if shift.scheduled_minutes and shift.grace_out_minutes >= shift.scheduled_minutes:
         errors["grace_out_minutes"] = "Leaving early grace must be shorter than the shift."

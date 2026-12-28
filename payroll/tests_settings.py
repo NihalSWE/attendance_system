@@ -108,7 +108,7 @@ class CalculationRulesTests(SimpleTestCase):
         # 6 of 8 hours: a quarter of the day is not paid (it was half until 2026-12-28).
         month = [day(S.PRESENT)] * 20 + [day(S.HALF_DAY, "0.5", 360)]
         monthly = calculate_pay("monthly", Decimal("30000"), month, STANDARD_RULES)
-        self.assertEqual(lines_by_code(monthly)["HALF_DAY"], Decimal("250.00"))
+        self.assertEqual(lines_by_code(monthly)["SHORT_HOURS"], Decimal("250.00"))
         daily = calculate_pay("daily", Decimal("1000"), month, STANDARD_RULES)
         self.assertEqual(lines_by_code(daily), {"DAYS": Decimal("20000.00"), "HOURS": Decimal("750.00")})
 

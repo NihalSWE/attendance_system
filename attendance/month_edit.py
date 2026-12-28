@@ -29,7 +29,7 @@ from employees.models import Employee
 from organization.views import _company_or_redirect
 
 Status = AttendanceRecord.AttendanceStatus
-CHOICES = ((Status.PRESENT, "Present"), (Status.HALF_DAY, "Half day"), (Status.ABSENT, "Absent"))
+CHOICES = ((Status.PRESENT, "Present"), (Status.ABSENT, "Absent"))
 
 
 def _days(company_id, user, employee_id, year, month):
@@ -72,7 +72,7 @@ def _days(company_id, user, employee_id, year, month):
 
 def _totals(rows):
     """The month in numbers, from its days."""
-    count = {"working": 0, "present": 0, "late": 0, "half_day": 0, "absent": 0, "leave": 0,
+    count = {"working": 0, "present": 0, "late": 0, "absent": 0, "leave": 0,
              "off": 0, "incomplete": 0}
     for row in rows:
         record = row["record"]
@@ -87,10 +87,8 @@ def _totals(rows):
         count["working"] += 1
         if status == Status.LEAVE or record.leave_day_id:
             count["leave"] += 1
-        elif status == Status.PRESENT:
+        elif status in (Status.PRESENT, Status.HALF_DAY):   # whoever came in
             count["present"] += 1
-        elif status == Status.HALF_DAY:
-            count["half_day"] += 1
         elif status == Status.ABSENT:
             count["absent"] += 1
         elif status == Status.INCOMPLETE:

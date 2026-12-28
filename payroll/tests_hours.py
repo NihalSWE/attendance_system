@@ -336,7 +336,7 @@ class DayTests(WeekCase):
         from attendance import correction_services
 
         self.work(D(2026, 8, 10), (14, 0), (17, 0))
-        for status, minutes in (("present", 480), ("half_day", 240), ("absent", 0)):
+        for status, minutes in (("present", 480), ("absent", 0)):
             correction_services.change_status(
                 actor=self.admin, company_id=self.company.pk, employee_id=self.employee.pk,
                 work_date=D(2026, 8, 10), status=status, reason="Site visit")

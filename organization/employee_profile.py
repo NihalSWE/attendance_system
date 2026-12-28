@@ -209,9 +209,9 @@ def set_report_visibility(*, actor, company_id, employee_id, hidden):
 
 
 #: The monthly grid's total columns, in its order (reports.builders._grid).
-GRID_TOTALS = ["Present", "Late", "Half day", "Absent", "Leave", "Off", "Worked",
+GRID_TOTALS = ["Present", "Late", "Absent", "Leave", "Off", "Worked",
                "Late (min)", "Early out (min)", "Times out", "Time out", "Overtime"]
-PROFILE_TOTALS = ["Present", "Late", "Half day", "Absent", "Leave", "Off", "Worked",
+PROFILE_TOTALS = ["Present", "Late", "Absent", "Leave", "Off", "Worked",
                   "Times out", "Time out"]
 
 

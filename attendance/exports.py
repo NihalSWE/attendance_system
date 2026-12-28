@@ -192,7 +192,7 @@ def export_calendar(request, membership, employee, calendar, year, month):
     heading = employee.full_name + (f" · Employee ID {assignment_code}" if assignment_code else "")
     summary = calendar["summary"]
     strip = (f"Present {summary['present']} · Late {summary['late']} · "
-             f"Half day {summary['half_day']} · Absent {summary['absent']} · "
+             f"Absent {summary['absent']} · "
              f"Leave {summary['leave']} · Holiday {summary['holiday']} · "
              f"Weekly off {summary['weekly_off']} · Incomplete {summary['incomplete']} · "
              f"In office {summary['in_office']}")

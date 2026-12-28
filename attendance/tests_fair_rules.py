@@ -2,7 +2,7 @@
 
 1. Within the late or leaving-early grace is on time for worked minutes too.
 2. "First and last scan" takes an unpaid break only from time beyond 5 hours.
-3. "Came in" (at least a half day) needs a scan before the shift ended.
+3. "Came in" (present) needs a scan before the shift ended.
 4. A grace is at most 60 minutes.
 """
 
@@ -70,7 +70,7 @@ class GraceTests(FairRulesTestCase):
         record = self.day((9, 15), (18, 0))
         self.assertEqual(record.late_minutes, 5)
         self.assertEqual(record.worked_minutes, 465)
-        self.assertEqual(record.attendance_status, Status.HALF_DAY)
+        self.assertEqual(record.attendance_status, Status.PRESENT)
 
     def test_an_old_shift_with_a_huge_grace_credits_an_hour_at_most(self):
         with use_company(self.company):
@@ -112,13 +112,13 @@ class CameInTests(FairRulesTestCase):
         record = self.day((20, 15))
         self.assertEqual(record.attendance_status, Status.ABSENT)
 
-    def test_a_short_visit_in_the_shift_is_a_half_day(self):
+    def test_a_short_visit_in_the_shift_is_present(self):
         record = self.day((9, 0), (10, 0))
-        self.assertEqual(record.attendance_status, Status.HALF_DAY)
+        self.assertEqual(record.attendance_status, Status.PRESENT)
 
     def test_a_scan_before_the_start_counts(self):
         record = self.day((8, 40), (9, 30))
-        self.assertEqual(record.attendance_status, Status.HALF_DAY)
+        self.assertEqual(record.attendance_status, Status.PRESENT)
 
 
 class GraceLimitTests(FairRulesTestCase):

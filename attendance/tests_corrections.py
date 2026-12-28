@@ -192,7 +192,7 @@ class ChangeStatusTests(CorrectionTestCase):
         self.assertIn("At the client's office", day.note)
 
     def test_a_new_status_replaces_the_last(self):
-        first = self.change_status(AUG_12, "half_day")
+        first = self.change_status(AUG_12, "absent")
         self.change_status(AUG_12, "present")
         first.refresh_from_db()
         self.assertEqual(first.status, "superseded")
@@ -240,9 +240,10 @@ class ChangeStatusTests(CorrectionTestCase):
         with use_company(self.company):
             self.assertFalse(AttendanceCorrection.objects.exists())
 
-    def test_only_present_half_day_or_absent(self):
-        with self.assertRaises(ValidationError):
-            self.change_status(AUG_12, "leave")
+    def test_only_present_or_absent(self):
+        for status in ("leave", "half_day"):
+            with self.subTest(status=status), self.assertRaises(ValidationError):
+                self.change_status(AUG_12, status)
 
 
 class ReviewTests(CorrectionTestCase):

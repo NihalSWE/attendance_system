@@ -896,7 +896,7 @@ class WorkingDayListView(ScheduleView):
     @endpoint(
         id="working-days-create", area=AREA, title="Make a day a working day",
         summary="One weekly-off date worked as a normal day, for every branch or one.",
-        what_it_does=["Adds it: late, half day, absence and overtime follow the shift that day.",
+        what_it_does=["Adds it: late, absence and overtime follow the shift that day.",
                       "Drops overtime already decided on that date; it is worked out again.",
                       "Works that date's attendance out again in the background."],
         description="The date must be a weekly off for that branch (or any, for every branch), "

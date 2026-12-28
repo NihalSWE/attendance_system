@@ -166,19 +166,19 @@ def _department(queryset, name, field):
 # --- attendance ------------------------------------------------------------------
 
 PHRASE = {"": "Attendance", "late": "Late", "absent": "Absent", "present": "Present",
-          "half_day": "Half day", "on_leave": "On leave", "early_out": "Left early",
+          "on_leave": "On leave", "early_out": "Left early",
           "incomplete": "Missing scan", "inactive": "Inactive"}
 # What each status means as a filter on the day's record (the Daily list's
 # Status column; "late" and "left early" are the minutes the pages show).
 STATUS_FILTER = {
     "late": Q(late_minutes__gt=0), "early_out": Q(early_out_minutes__gt=0),
-    "on_leave": Q(attendance_status=Status.LEAVE), "present": Q(attendance_status=Status.PRESENT),
-    "absent": Q(attendance_status=Status.ABSENT), "half_day": Q(attendance_status=Status.HALF_DAY),
+    "on_leave": Q(attendance_status=Status.LEAVE), "present": Q(attendance_status__in=(Status.PRESENT, Status.HALF_DAY)),
+    "absent": Q(attendance_status=Status.ABSENT),
     "incomplete": Q(attendance_status=Status.INCOMPLETE),
     "inactive": Q(attendance_status=Status.INACTIVE),
 }
 #: The Daily list's own status filter, where it has one.
-LIST_STATUS = {"present": "present", "absent": "absent", "half_day": "half_day", "on_leave": "leave",
+LIST_STATUS = {"present": "present", "absent": "absent", "on_leave": "leave",
                "incomplete": "incomplete", "inactive": "inactive"}
 
 
@@ -252,7 +252,7 @@ def attendance_days(actor, company_id, ask):
         ("In", False), ("Out", False), ("Late (min)", True)])
 
 
-COUNTS = (("present", "Present"), ("late", "Late"), ("absent", "Absent"), ("half_day", "Half day"),
+COUNTS = (("present", "Present"), ("late", "Late"), ("absent", "Absent"),
           ("on_leave", "On leave"), ("early_out", "Left early"))
 
 

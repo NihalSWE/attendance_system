@@ -14,14 +14,14 @@ The senior's example: an 8-hour shift, five days; 3 and 5 hours late, then
 9½, 12½ and 14 hours: 44 worked, 40 needed, so full pay and 4 hours' overtime.
 
 - An absent day stays unpaid: it needs no hours and longer days do not cover
-  it. Somebody who did come in, but for too few hours to be a half day, counts
-  with the hours they worked.
+  it. Somebody who did come in, but for so few hours that the day is called
+  absent, counts with the hours they worked.
 - Weekly offs and holidays are apart: work there is paid at its own rate.
 - Leave needs no hours for the part on leave.
 - Arriving early counts for nothing, as everywhere else.
 - The minimum and the blocks of overtime apply once, to the period's total.
 
-Off (the default): overtime is each day's own, and a half day is paid for the
+Off (the default): overtime is each day's own, and a short day is paid for the
 hours worked on it (``services``).
 """
 
@@ -69,14 +69,26 @@ def short_minutes(record, worked=None):
     return max(0, needed_minutes(record) - worked)
 
 
+def is_short(record):
+    """A day worked for less than the shift's full day: present, and paid for
+    its hours. (Half days are from before 2026-12-28, when every such day was
+    one.) A day set present by hand, or partly on leave, never is."""
+    if record.attendance_status == Status.HALF_DAY:
+        return True
+    if record.attendance_status != Status.PRESENT or getattr(record, "leave_day", None) is not None:
+        return False
+    full = getattr(getattr(record, "shift", None), "minimum_full_day_minutes", 0) or 0
+    return max(record.worked_minutes, shift_minutes(record)) < min(full, needed_minutes(record))
+
+
 def days_worked(records):
     """The period's days with whoever came in never called absent: a day under
-    the half-day minimum counts with its hours. Copies, never saved."""
+    the shift's minimum counts with its hours. Copies, never saved."""
     days = []
     for record in records:
         if record.attendance_status == Status.ABSENT and shift_minutes(record) > 0:
             record = copy.copy(record)
-            record.attendance_status = Status.HALF_DAY
+            record.attendance_status, record.payable_fraction = Status.PRESENT, Decimal("1")
         days.append(record)
     return days
 

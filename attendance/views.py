@@ -137,7 +137,9 @@ def daily_list_query(request, company_id, late_only=False):
         if employee_id.isdigit():
             queryset = queryset.filter(employee_id=int(employee_id))
         if status in dict(AttendanceRecord.AttendanceStatus.choices):
-            queryset = queryset.filter(attendance_status=status)
+            # An old half day (before 2026-12-28) was somebody who came in.
+            queryset = queryset.filter(attendance_status__in=(
+                ("present", "half_day") if status == "present" else (status,)))
         queryset = queryset.order_by("work_date", "employee__first_name", "employee__last_name")
 
     return {
@@ -234,7 +236,7 @@ def _daily_page(request, *, late_only):
         "department_id": department_id,
         "employee_id": employee_id,
         "status": status,
-        "statuses": AttendanceRecord.AttendanceStatus.choices,
+        "statuses": AttendanceRecord.STATUS_CHOICES,
         "can_manage": membership.role in STRUCTURE_ROLES,
         "date_filter": daily["date_filter"],
         "date_window": daily["date_window"],

@@ -6,11 +6,11 @@ out comes from the company's salary rules for that month (``payroll.policy``);
 a company that never changed them gets the standard rules agreed on
 2026-09-12:
 
-- **Monthly**: base − (absent + unpaid-leave days) × base ÷ 30, and a half day
-  loses only the hours not worked (2026-12-28; it was half a day's pay). Weekly offs, holidays and paid leave are not deducted; an
+- **Monthly**: base − (absent + unpaid-leave days) × base ÷ 30, and a short
+  day loses only the hours not worked (2026-12-28; it was half a day's pay). Weekly offs, holidays and paid leave are not deducted; an
   unpaid holiday or weekly off is.
 - **Daily**: rate × payable working days (present 1, paid leave 1), and a
-  half day the hours worked on it. Weekly offs and holidays are not paid.
+  short day the hours worked on it. Weekly offs and holidays are not paid.
 - **Hourly**: rate × hours worked, plus paid leave hours.
 - With "adjust hours over the week / month" on, late hours are first made up by
   longer days of the same period (``payroll.hours``).
@@ -193,21 +193,21 @@ def _h(minutes):
 
 def _short_days(records, hours=None):
     """``[(day, minutes missing)]`` of the days that did not reach their shift's
-    paid hours: half days, or - when hours are counted over the period - any
-    day they came in."""
+    paid hours: those under the shift's full day, or - when hours are counted
+    over the period - any day they came in."""
     found = []
     for record in records:
-        if record.attendance_status == Status.HALF_DAY or (
+        if period_hours.is_short(record) or (
                 hours is not None and record.attendance_status == Status.PRESENT):
-            # A half day on its own keeps what was made up after the shift.
-            short = period_hours.short_minutes(record, None if hours is not None else _half_day_minutes(record))
+            # A short day on its own keeps what was made up after the shift.
+            short = period_hours.short_minutes(record, None if hours is not None else _short_day_minutes(record))
             if short:
                 found.append((record, short))
     return found
 
 
-def _half_day_minutes(record):
-    """The hours a half day pays: worked, or as somebody set it by hand."""
+def _short_day_minutes(record):
+    """The minutes a short day pays: worked, or as somebody set it by hand."""
     return max(record.worked_minutes, period_hours.shift_minutes(record))
 
 
@@ -244,8 +244,8 @@ def _monthly_deductions(rules, per_day, records, hours=None):
                 value = sum((per_day / shift_hours(r) * _hours(short) for r, short in short_days), Decimal("0"))
                 count = len(short_days)
                 lines.append((
-                    "deduction", "HALF_DAY",
-                    f"Half days ({count}), only the hours not worked",
+                    "deduction", "SHORT_HOURS",
+                    f"Short days ({count}), only the hours not worked",
                     _hours(missing), value / _hours(missing), deducted(value),
                 ))
         elif hours.short:
@@ -299,8 +299,8 @@ def _nothing_earned(lines):
 
 
 def _day_pay(record, rules):
-    """How much of a day a daily-rate employee is paid for. A half day that
-    is short of hours is paid by the hour instead (``_daily_lines``)."""
+    """How much of a day a daily-rate employee is paid for. A short day
+    is paid by the hour instead (``_daily_lines``)."""
     status = record.attendance_status
     if status == Status.HALF_DAY:
         return ONE

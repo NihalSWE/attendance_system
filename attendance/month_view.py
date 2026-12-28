@@ -261,10 +261,8 @@ def summarise(days):
             continue
         worked += record.worked_minutes or 0
         inside += inside_minutes(record)
-        if record.attendance_status == S.PRESENT:
+        if record.attendance_status in (S.PRESENT, S.HALF_DAY):   # whoever came in
             counts["present"] += 1
-        elif record.attendance_status == S.HALF_DAY:
-            counts["half_day"] += 1
         elif record.attendance_status == S.ABSENT:
             counts["absent"] += 1
         elif record.attendance_status == S.LEAVE:

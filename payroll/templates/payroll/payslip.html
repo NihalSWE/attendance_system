@@ -262,7 +262,7 @@
                                                 Net pay rounded down
                                             {% elif line.code == "SHORT_MINUTES" %}
                                                 {{ line.quantity|floatformat:"0" }} minutes short of the shift across the month
-                                            {% elif line.code == "SHORT_HOURS" or line.code == "HALF_DAY" and "hours not worked" in line.description %}
+                                            {% elif line.code == "SHORT_HOURS" %}
                                                 {{ line.quantity|floatformat:"-2" }} hour{{ line.quantity|pluralize }} × {{ line.rate|money }} an hour
                                             {% else %}
                                                 {{ line.quantity|floatformat:"-2" }} day{{ line.quantity|pluralize }} × {{ line.rate|money }} a day
@@ -482,14 +482,16 @@
                         {{ counts.present|default:0 }}
                     </dd>
                 </div>
-                <div class="slip-stats__item">
-                    <dt>
-                        Half days
-                    </dt>
-                    <dd>
-                        {{ counts.half_day|default:0 }}
-                    </dd>
-                </div>
+                {% if counts.half_day %}
+                    <div class="slip-stats__item">
+                        <dt>
+                            Half days
+                        </dt>
+                        <dd>
+                            {{ counts.half_day }}
+                        </dd>
+                    </div>
+                {% endif %}
                 <div class="slip-stats__item{% if counts.absent %} slip-stats__item--alert{% endif %}">
                     <dt>
                         Absent

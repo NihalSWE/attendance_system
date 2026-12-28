@@ -17,7 +17,6 @@
     <div class="summary__mini">
         <div><span>Working days</span><strong>{{ scans.working }}</strong></div>
         <div><span>Present</span><strong>{{ scans.present }}</strong></div>
-        <div><span>Half day</span><strong>{{ scans.half_day }}</strong></div>
         <div class="{% if scans.incomplete %}is-warn{% endif %}"><span>No check-out</span><strong>{{ scans.incomplete }}</strong></div>
         <div><span>Absent</span><strong>{{ scans.absent }}</strong></div>
         <div><span>{% if hourly %}Hours{% else %}Leave{% endif %}</span><strong>{% if hourly %}{{ scans.hours }}{% else %}{{ scans.leave }}{% endif %}</strong></div>
@@ -60,7 +59,6 @@
                 <div class="summary__preview" data-summary-preview>
                     <div><span>Present</span><strong data-preview="present">–</strong></div>
                     <div><span>Absent</span><strong data-preview="absent">–</strong></div>
-                    <div><span>Half day</span><strong>0</strong></div>
                     <div><span>No check-out</span><strong>0</strong></div>
                 </div>
             {% endif %}

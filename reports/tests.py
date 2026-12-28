@@ -116,7 +116,7 @@ class AttendanceReportTests(ReportCase):
         result = page.context["result"]
         self.assertEqual(page.context["f"].first, _week_start(MONDAY))
         self.assertEqual(page.context["f"].first.weekday(), 5)     # Saturday
-        self.assertEqual(len(result.columns), 2 + 7 + 12)
+        self.assertEqual(len(result.columns), 2 + 7 + 11)
         codes = {row[1]: row[2:9] for row in result.rows}
         monday = (MONDAY - page.context["f"].first).days
         self.assertEqual(codes["Rahim"][monday], "LT")
@@ -126,7 +126,7 @@ class AttendanceReportTests(ReportCase):
 
     def test_monthly_has_every_day_of_the_month(self):
         result = self.open("monthly-attendance", **AUGUST).context["result"]
-        self.assertEqual(len(result.columns), 2 + 31 + 12)
+        self.assertEqual(len(result.columns), 2 + 31 + 11)
         self.assertTrue(result.grid)
 
     def test_the_monthly_pdf_is_compact_and_says_the_legend(self):

@@ -96,7 +96,7 @@ def _people(company_id, first, last, pay_group, branches, employee_ids=None):
         person["shown"] = _shown(person)
         scans = person["scans"]
         person["need"] = bool(person["override"] or person["overtime"] or scans["incomplete"]
-                              or scans["half_day"] or scans["absent"])
+                              or scans["absent"])
     return people
 
 
@@ -107,7 +107,7 @@ def _shown(person):
     if override is None:
         return shown
     if override.present_days is not None:
-        shown.update(present=override.present_days, half_day=0, incomplete=0,
+        shown.update(present=override.present_days, incomplete=0,
                      absent=scans["working"] - override.present_days)
     else:
         shown.update(hours=override.hours, incomplete=0)
@@ -156,7 +156,7 @@ def attendance_summary(request):
               "hand": sum(1 for p in people if p["override"] or p["overtime"])}
     listed = [p for p in people if show == "all" or (show == "need" and p["need"])
               or (show == "hand" and (p["override"] or p["overtime"]))]
-    # Cells 0-11 are the columns, searched and sorted (the ID on its own,
+    # Cells 0-10 are the columns, searched and sorted (the ID on its own,
     # sorted as a number, 2026-11-04); the rest feed the row.
     rows = []
     for p in listed:
@@ -164,16 +164,16 @@ def attendance_summary(request):
         code = p["placement"].employee_code or ""
         rows.append([
             code, Sortable(person.full_name, person.full_name.lower()), p["placement"].department.name,
-            scans["working"], Sortable(str(shown["present"]), shown["present"]), shown["half_day"],
+            scans["working"], Sortable(str(shown["present"]), shown["present"]),
             shown["incomplete"], shown["absent"], scans["leave"],
             Sortable(f"{shown['hours']:.2f}", shown["hours"]),
             "By hand" if p["override"] else "Scans", "",
             person.pk, scans, p["override"], p["basis"], person.public_id, person.full_name, code,
             p["overtime"],
         ])
-    # One cell per column on the page (12): the table's own requests - search,
+    # One cell per column on the page (11): the table's own requests - search,
     # sort, the next page - are answered with exactly those cells.
-    page = paginate_rows(request, rows, columns=12)
+    page = paginate_rows(request, rows, columns=11)
     state, tone, locked = _salary_state(company_id, first, last, pay["pay_group"])
     # People placed after the period began (2026-12-01): added to it from a date.
     late = [] if locked else late_placed.candidates(company_id, first, last, pay["pay_group"], branches)

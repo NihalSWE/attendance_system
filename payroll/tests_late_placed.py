@@ -43,7 +43,7 @@ class LatePlacedCase(WeeklyCase):
         return page
 
     def listed(self, page):
-        return [row[17] for row in page.context["page"].object_list]
+        return [row[16] for row in page.context["page"].object_list]
 
     def count(self, day, **period):
         return self.client.post(reverse("payroll:attendance_summary_count_from"), {
@@ -78,13 +78,13 @@ class CountFromTests(LatePlacedCase):
         page = self.summary(year=2026, month=7)
         self.assertIn("Sojib", self.listed(page))
         self.assertEqual(page.context["late"], [])
-        row = next(r for r in page.context["page"].object_list if r[17] == "Sojib")
-        self.assertEqual(row[13]["present"], 0)
-        self.assertGreater(row[13]["absent"], 20)
+        row = next(r for r in page.context["page"].object_list if r[16] == "Sojib")
+        self.assertEqual(row[12]["present"], 0)
+        self.assertGreater(row[12]["absent"], 20)
 
         # Changed by hand like anyone else; July's salary pays it.
         overrides.set_override(actor=self.admin, company_id=self.company.pk, employee_id=sojib.pk,
-                               present_days=str(row[13]["working"]), hours=None, reason="Worked all July",
+                               present_days=str(row[12]["working"]), hours=None, reason="Worked all July",
                                first=D(2026, 7, 1), last=D(2026, 7, 31), pay_group=None)
         run = generate_payroll(actor=self.admin, company_id=self.company.pk, year=2026, month=7)
         with use_company(self.company):

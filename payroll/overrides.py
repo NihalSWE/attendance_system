@@ -11,7 +11,7 @@ fixing day by day:
   salary is worked out from the check-ins and check-outs again. The history and
   the audit log keep every step, with who did it.
 - **Present days count as full days.** The period's working days are made
-  present - the days present by the scans first, then no check-out, half days
+  present - the full days by the scans first, then no check-out, short days
   and absent days, each in date order - up to that number; the rest are absent.
   A day with part-day leave stays as recorded. Leave, holidays, weekly offs and
   inactive days are not touched. Late arrivals still count as they were scanned.
@@ -47,14 +47,14 @@ ONE, NONE = Decimal("1"), Decimal("0")
 
 def counts(records):
     """The period's day counts from the scans, as the Summary page shows them."""
-    found = {"working": 0, "present": 0, "half_day": 0, "incomplete": 0, "absent": 0, "leave": 0,
+    found = {"working": 0, "present": 0, "incomplete": 0, "absent": 0, "leave": 0,
              "off": 0, "worked_minutes": 0}
     for record in records:
         status = record.attendance_status
         found["worked_minutes"] += record.worked_minutes
         if status in WORKING:
             found["working"] += 1
-            found[status] += 1
+            found[Status.PRESENT if status == Status.HALF_DAY else status] += 1   # whoever came in
         elif status == Status.LEAVE:
             found["leave"] += 1
         elif status in (Status.HOLIDAY, Status.WEEKLY_OFF):
@@ -220,6 +220,7 @@ def revert(*, actor, company_id, employee_id, first, last, pay_group=None):
 
 def apply(records, override):
     """The period's days as the salary should see them: copies, never saved."""
+    from payroll.hours import is_short
     from payroll.services import expected_minutes
 
     if override is None:
@@ -235,11 +236,12 @@ def apply(records, override):
     work = [day for day in days if day.attendance_status in WORKING]
     kept = [day for day in work if getattr(day, "leave_day", None) is not None]
     free = sorted((day for day in work if getattr(day, "leave_day", None) is None),
-                  key=lambda day: (ORDER[day.attendance_status], day.work_date))
+                  key=lambda day: (ORDER[Status.HALF_DAY if is_short(day) else day.attendance_status],
+                                   day.work_date))
     wanted = max(0, override.present_days - sum(1 for day in kept if day.attendance_status == Status.PRESENT))
     for index, day in enumerate(free):
         if index < wanted:
-            if day.attendance_status != Status.PRESENT:
+            if day.attendance_status != Status.PRESENT or is_short(day):
                 day.attendance_status, day.payable_fraction = Status.PRESENT, ONE
                 if getattr(day, "after_shift_minutes", None) is not None:
                     # What made up the same day's lateness is in the full day now.

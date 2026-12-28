@@ -470,7 +470,7 @@ class ChangeStatusView(AttendanceView):
 
     @endpoint(
         id="attendance-change-status", area=AREA, title="Change a day's status",
-        summary="Mark the day present, half day or absent, with a reason.",
+        summary="Mark the day present or absent, with a reason.",
         what_it_does=["Records the change as a correction; the day then counts as marked."],
         description="Not for a day still open, a leave day, or one in a finalised month.",
         roles=FIXERS, scopes=["attendance:write"], params=FIX_PARAMS,

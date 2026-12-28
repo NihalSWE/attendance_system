@@ -34,7 +34,7 @@ SEARCHES = {
     "salary_totals": "Salary totals",
 }
 STATUSES = {
-    "late": "Late", "absent": "Absent", "present": "Present", "half_day": "Half day",
+    "late": "Late", "absent": "Absent", "present": "Present",
     "on_leave": "On leave", "early_out": "Left early", "incomplete": "Missing scan",
     "inactive": "Inactive",
 }
@@ -48,7 +48,7 @@ INSTRUCTIONS = """You turn a question about a company's attendance, leave, overt
 Questions may be in English, Bangla, Banglish or a mix ("আজ কে কে late", "Nadia er salary koto").
 
 Choose one search:
-- attendance_days: the days people worked or missed, with a status (late, absent, present, half_day, on_leave, early_out, incomplete, inactive) in a date range. "Who was late today", "Was Nadia absent last week".
+- attendance_days: the days people worked or missed, with a status (late, absent, present, on_leave, early_out, incomplete, inactive) in a date range. "Who was late today", "Was Nadia absent last week".
 - attendance_counts: how many days each person had of a status over a period, most first. "Who was late most this month", "How many days was Tanvir absent in October".
 - present_now: who is in the office right now.
 - leave_on: who is on leave on a day or in a date range.

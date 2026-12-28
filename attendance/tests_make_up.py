@@ -62,7 +62,7 @@ class MakeUpTests(tests_live.LiveTestCase):
     def test_not_enough_even_with_the_evening(self):
         record = self.day((13, 0), (19, 0))
         self.assertEqual(record.worked_minutes, 360)
-        self.assertEqual(record.attendance_status, Status.HALF_DAY)
+        self.assertEqual(record.attendance_status, Status.PRESENT)
         self.assertEqual(record.calculated_overtime_minutes, 0)
 
     def test_on_time_is_a_full_day_and_no_overtime(self):
@@ -114,7 +114,7 @@ class MakeUpTests(tests_live.LiveTestCase):
         self.settings(late_made_up_after_shift=False)
         record = self.day((13, 0), (22, 0))
         self.assertEqual(record.worked_minutes, 300)
-        self.assertEqual(record.attendance_status, Status.HALF_DAY)
+        self.assertEqual(record.attendance_status, Status.PRESENT)
         self.assertEqual(record.calculated_overtime_minutes, 240)
 
 
@@ -125,11 +125,11 @@ class CameInTests(tests_live.LiveTestCase):
         recalculate(self.company.pk, start=DAY, end=DAY, now=NEXT_MORNING)
         return self.record(DAY)
 
-    def test_a_short_day_is_a_half_day(self):
-        record = self.day((9, 0), (10, 0))          # 60 min; half day needs 200
-        self.assertEqual(record.attendance_status, Status.HALF_DAY)
+    def test_a_short_day_is_present(self):
+        record = self.day((9, 0), (10, 0))          # 60 min of a 400 min full day
+        self.assertEqual(record.attendance_status, Status.PRESENT)
         self.assertEqual(record.payable_fraction, AttendanceRecord._meta.get_field(
-            "payable_fraction").to_python("0.5"))
+            "payable_fraction").to_python("1"))
 
     def test_nobody_came_is_still_absent(self):
         self.assertEqual(self.day().attendance_status, Status.ABSENT)
@@ -159,4 +159,4 @@ class SettingsTests(tests_live.LiveTestCase):
         self.assertFalse(settings.came_in_is_half_day)
         page = self.client.get(reverse("scheduling:attendance_settings_edit"))
         self.assertContains(page, "Staying after the shift makes up for coming late")
-        self.assertContains(page, "Anyone who came in gets at least a half day")
+        self.assertContains(page, "Anyone who came in is present")

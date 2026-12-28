@@ -39,12 +39,12 @@ class OvertimeColumnTests(OvertimeBase):
                          (self.hours, self.pay))
         self.assertContains(page, f"{self.pay:,.2f}")
         # Sortable by either.
-        for column in ("8", "9"):
+        for column in ("7", "8"):
             reply = self.client.get(self.url, {**AUGUST, "table": "1", "draw": "2", "start": "0", "length": "25",
                                                "order[0][column]": column, "order[0][dir]": "desc"})
             self.assertEqual(reply.status_code, 200)
             cell = re.sub(r"<[^>]+>", "", reply.json()["data"][0][column]).strip()
-            self.assertEqual(cell, "2" if column == "8" else f"{self.pay:,.2f}")
+            self.assertEqual(cell, "2" if column == "7" else f"{self.pay:,.2f}")
 
     def test_by_department_and_the_download(self):
         page = self.client.get(self.url, {**AUGUST, "view": "departments"})
