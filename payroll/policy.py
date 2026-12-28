@@ -63,7 +63,6 @@ class SalaryRules:
     per_day_method: str
     divisor: Decimal
     absence_method: str
-    half_day_pay: Decimal       # share of a day's pay a half day earns, 0..1
     incomplete_pay: Decimal     # share of a day's pay a day without check-out earns
     daily_paid_days_off: bool
     hourly_paid_days_off: bool
@@ -76,6 +75,9 @@ class SalaryRules:
     day_off_multiplier: Decimal = Decimal("2")
     overtime_minimum: int = 0
     overtime_step: int = 0
+    # Hours added up over the week / month before overtime (payroll/hours.py).
+    balance_weekly: bool = False
+    balance_monthly: bool = False
     # Attendance bonus (2026-11-04): who gets it, after how many days, how much.
     bonus_monthly: bool = False
     bonus_monthly_days: object = None       # int, or None for every working day
@@ -97,7 +99,6 @@ class SalaryRules:
             per_day_method=source.monthly_proration_method,
             divisor=Decimal(source.monthly_divisor),
             absence_method=source.absence_deduction_method,
-            half_day_pay=Decimal(str(source.config("half_day_pay_percent"))) / Decimal("100"),
             incomplete_pay=INCOMPLETE_PAY[source.config("incomplete_day_treatment")],
             daily_paid_days_off=bool(source.config("daily_paid_days_off")),
             hourly_paid_days_off=bool(source.config("hourly_paid_days_off")),
@@ -105,6 +106,8 @@ class SalaryRules:
             rounding_increment=Decimal(source.money_rounding_increment),
             rounding_mode=source.money_rounding_mode,
             max_penalty_percent=source.maximum_period_deduction_percent,
+            balance_weekly=bool(source.config("balance_hours_weekly")),
+            balance_monthly=bool(source.config("balance_hours_monthly")),
             bonus_monthly=bool(source.config("bonus_monthly")),
             bonus_monthly_days=source.config("bonus_monthly_days"),
             bonus_weekly=bool(source.config("bonus_weekly")),
@@ -117,7 +120,8 @@ class SalaryRules:
         )
 
     def payable_overtime(self, minutes):
-        """Approved minutes of one day, after the minimum and the rounding.
+        """Approved minutes of one day - or of the whole week or month, when hours
+        are counted over it - after the minimum and the rounding.
 
         A day under the minimum pays none. Complete blocks count; a remainder
         reaching the minimum earns one more block (40-minute threshold and
@@ -149,7 +153,7 @@ class SalaryRules:
             "per_day_method": self.per_day_method,
             "divisor": plain(self.divisor),
             "absence_method": self.absence_method,
-            "half_day_pay": str(self.half_day_pay),
+            "balance_hours": {"weekly": self.balance_weekly, "monthly": self.balance_monthly},
             "incomplete_pay": str(self.incomplete_pay),
             "daily_paid_days_off": self.daily_paid_days_off,
             "hourly_paid_days_off": self.hourly_paid_days_off,
@@ -285,8 +289,6 @@ def change_salary_rules(*, actor, company_id, values):
             Version.objects.filter(code=RULES_CODE).aggregate(top=Max("version_number"))["top"] or 0
         ) + 1
         config = {field: values[field] for field in CONFIG_FIELDS if field in values}
-        if "half_day_pay_percent" in config:
-            config["half_day_pay_percent"] = plain(config["half_day_pay_percent"])
         if config.get("bonus_percent") not in (None, ""):
             config["bonus_percent"] = plain(config["bonus_percent"])
         if not any(config.get(key) for key in Version.BONUS_SWITCHES):

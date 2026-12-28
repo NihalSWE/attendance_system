@@ -104,11 +104,26 @@ class CalculationRulesTests(SimpleTestCase):
         )
         self.assertEqual(lines_by_code(result), {"BASIC": Decimal("30000.00"), "UNPAID_LEAVE": Decimal("1000.00")})
 
-    def test_a_half_day_can_pay_more_than_half(self):
-        monthly = calculate_pay("monthly", Decimal("30000"), self.month(), rules(half_day_pay_percent="75"))
+    def test_a_half_day_pays_the_hours_worked(self):
+        # 6 of 8 hours: a quarter of the day is not paid (it was half until 2026-12-28).
+        month = [day(S.PRESENT)] * 20 + [day(S.HALF_DAY, "0.5", 360)]
+        monthly = calculate_pay("monthly", Decimal("30000"), month, STANDARD_RULES)
         self.assertEqual(lines_by_code(monthly)["HALF_DAY"], Decimal("250.00"))
-        daily = calculate_pay("daily", Decimal("1000"), self.month(), rules(half_day_pay_percent="75"))
-        self.assertEqual(daily["net"], Decimal("20750.00"))
+        daily = calculate_pay("daily", Decimal("1000"), month, STANDARD_RULES)
+        self.assertEqual(lines_by_code(daily), {"DAYS": Decimal("20000.00"), "HOURS": Decimal("750.00")})
+
+    def test_a_half_day_with_the_full_paid_hours_is_paid_in_full(self):
+        month = [day(S.PRESENT)] * 20 + [day(S.HALF_DAY, "0.5", 480)]
+        self.assertEqual(calculate_pay("monthly", Decimal("30000"), month)["net"], Decimal("30000.00"))
+        self.assertEqual(calculate_pay("daily", Decimal("1000"), month)["net"], Decimal("21000.00"))
+
+    def test_rules_saved_with_the_old_half_day_percent_still_load(self):
+        version = PayrollPolicyVersion(calculation_config={"half_day_pay_percent": "75"},
+                                       version_number=1, effective_from=datetime.date(2026, 9, 1))
+        version.clean()
+        month = [day(S.HALF_DAY, "0.5", 360)]
+        result = calculate_pay("daily", Decimal("1000"), month, SalaryRules.from_version(version))
+        self.assertEqual(result["net"], Decimal("750.00"))
 
     def test_a_day_without_check_out(self):
         month = [day(S.PRESENT)] * 20 + [day(S.INCOMPLETE, "1", 0)]
@@ -214,7 +229,7 @@ class SalaryRulesServiceTests(SalarySettingsBase):
         with self.assertRaises(ValidationError):
             self.change(datetime.date(2026, 9, 1), monthly_divisor=Decimal("45"))
         with self.assertRaises(ValidationError):
-            self.change(datetime.date(2026, 9, 1), half_day_pay_percent=Decimal("120"))
+            self.change(datetime.date(2026, 9, 1), overtime_multiplier=Decimal("12"))
         self.assertEqual(self.versions(), [])
 
     def test_hr_cannot_change_salary_rules(self):
@@ -250,7 +265,7 @@ class SalarySettingsPageTests(SalarySettingsBase):
         response = self.client.post(reverse(self.URL), {
             "section": "rules", "applies_month": "10", "applies_year": "2026",
             "monthly_proration_method": "fixed_30", "monthly_divisor": "26",
-            "absence_deduction_method": "day_fraction", "half_day_pay_percent": "50",
+            "absence_deduction_method": "day_fraction",
             "incomplete_day_treatment": "pay_full", "money_rounding_increment": "1",
             "money_rounding_mode": "half_up", "daily_paid_days_off": "on",
             **OVERTIME_POST,
@@ -268,7 +283,7 @@ class SalarySettingsPageTests(SalarySettingsBase):
         response = self.client.post(reverse(self.URL), {
             "section": "rules", "applies_month": "9", "applies_year": "2026",
             "monthly_proration_method": "fixed_30", "monthly_divisor": "30",
-            "absence_deduction_method": "day_fraction", "half_day_pay_percent": "50",
+            "absence_deduction_method": "day_fraction",
             "incomplete_day_treatment": "pay_full", "money_rounding_increment": "0.01",
             "money_rounding_mode": "half_up", **OVERTIME_POST,
         })

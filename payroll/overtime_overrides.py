@@ -198,7 +198,11 @@ def changed_since(company_id, run):
 def rules_changed_since(company_id, run):
     if run is None:
         return 0
-    current = rules_for(company_id, run.payroll_period.start_date).describe()["overtime"]
+    rules = rules_for(company_id, run.payroll_period.start_date).describe()
+    current = rules["overtime"]
+    # Hours counted over the week / month (2026-12-28); payslips before it had none.
+    kind = "weekly" if run.pay_group_id else "monthly"
+    balanced = rules["balance_hours"][kind]
     with use_company(company_id):
         snapshots = list(run.records.values_list("calculation_snapshot", flat=True))
     changed = 0
@@ -206,7 +210,8 @@ def rules_changed_since(company_id, run):
         old = dict(snapshot.get("rules", {}).get("overtime", {}))
         # Older versions always dropped the remainder.
         old.setdefault("block_rule", "completed_blocks")
-        changed += old != current
+        was = (snapshot.get("rules", {}).get("balance_hours") or {}).get(kind, False)
+        changed += old != current or was != balanced
     return changed
 
 

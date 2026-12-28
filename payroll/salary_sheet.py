@@ -16,7 +16,8 @@ header and footer, all optional:
 What each column holds, from the generated payslip:
 
 - *Working Day*: daily pay - the paid days (worked, and paid holidays / weekly
-  offs); otherwise the days worked (a half day counts half).
+  offs); otherwise the days worked (a short day counts as one;
+  it counted half until 2026-12-28).
 - *Daily Wage*: the pay rate ("Salary" on a sheet of monthly staff).
 - *Total Wage*: everything earned except overtime (basic, allowances, bonus).
 - *OT Rate*: one overtime hour's pay - the payslip's overtime rate, or for
@@ -212,10 +213,14 @@ def build(company_id, run, by_department, pad, year, month):
             counts = snapshot.get("counts") or {}
             own = lines.get(record.pk, [])
             if basis == "daily":
-                working = sum((l.quantity for l in own if l.code in PAID_DAY_CODES), ZERO)
+                # A short day is paid by the hour on a line of its own, and is a day worked.
+                working = (sum((l.quantity for l in own if l.code in PAID_DAY_CODES), ZERO)
+                           + counts.get("short_days", 0))
             else:
                 working = (Decimal(counts.get("present", 0)) + Decimal(counts.get("incomplete", 0))
-                           + Decimal(counts.get("half_day", 0)) / 2)
+                           + Decimal(counts.get("half_day", 0))
+                           # Until 2026-12-28 a half day paid, and counted, half.
+                           / (2 if "half_day_pay" in (snapshot.get("rules") or {}) else 1))
             ot_lines = [l for l in own if l.code in OVERTIME_CODES]
             ot_hours = sum((l.quantity for l in ot_lines), ZERO)
             ot_amount = sum((l.amount for l in ot_lines), ZERO)

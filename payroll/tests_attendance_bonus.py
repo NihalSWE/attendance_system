@@ -168,7 +168,7 @@ class SettingsTests(BonusCase):
         self.assertContains(page, 'data-only-one="bonus_weekly_by_month"')
         post = {"section": "rules", "applies_month": "8", "applies_year": "2026",
                 "monthly_proration_method": "fixed_30", "monthly_divisor": "30",
-                "absence_deduction_method": "day_fraction", "half_day_pay_percent": "50",
+                "absence_deduction_method": "day_fraction",
                 "incomplete_day_treatment": "pay_full", "money_rounding_increment": "0.01",
                 "money_rounding_mode": "half_up", "overtime_multiplier": "2",
                 "holiday_overtime_multiplier": "2", "minimum_overtime_minutes": "0",

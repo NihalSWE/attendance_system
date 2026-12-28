@@ -7400,3 +7400,29 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
 - Drafts change when they are generated again; finalised months keep what was paid. No migration.
 - Tests: `payroll/tests_rounding.py`; expected amounts updated in basic, overtime, proration, salary change,
   components and settings.
+
+### Hours added up over the week or month; half day pay removed — 2026-12-28
+
+- Agreed with the user. **Salary settings -> Overtime** has two switches, both off until turned on: *Weekly
+  workers: add up the hours of the whole week* and *Monthly staff: add up the hours of the whole month*
+  (`balance_hours_weekly`, `balance_hours_monthly` in the dated salary rules; also in the API's rules).
+- On: needed = the shift's paid hours for each day the person came; worked = time inside the shifts (at most the
+  shift's paid hours) + all time after them. Over = overtime, short = only those hours are not paid. The user's
+  week: 8-hour shift, 5 + 3 + 9.5 + 12.5 + 14 = 44 of 40 -> full pay + 4 h overtime. `payroll/hours.py`.
+  - An absent day stays unpaid and is not covered. Someone who came for too few hours to be a half day counts.
+  - Weekly off / holiday work is apart, at its own rate. Leave needs no hours for the part on leave.
+  - The shift's "overtime starts after" minutes are not taken off; a rejected or reduced evening counts only what
+    was approved. The minimum and blocks (40-minute rule) apply once, to the total.
+  - Overtime hours set by hand still win; hours set by hand (hourly pay) are taken as they are.
+  - Late penalty rules still apply on top.
+- **Half day pay % is gone**, switches on or off: a half day is paid for the hours worked. Monthly: the missing
+  hours are deducted ("Half days (3), only the hours not worked"); daily: a "Short days, paid for the hours
+  worked" line. A half day set by hand pays at least half the shift. Half-day *leave* is unchanged. Rules saved
+  with the old % still open; the API refuses `half_day_pay_percent` now.
+- Attendance keeps two more numbers per day, `shift_minutes` and `after_shift_minutes`: migration
+  **attendance 0012**. Filled whenever a day is rebuilt; generating salary rebuilds its period.
+- The payslip (page, PDF) and Attendance -> Summary show needed and worked hours. Salary sheet: Working Day counts
+  a short day as one (payslips generated before today keep half). A draft made before a switch was changed must
+  be generated again before approval; a draft with half days changes when generated again.
+- The Overtime page and report stay day by day and say so when a switch is on.
+- Tests: `payroll/tests_hours.py`; half-day amounts updated in basic, settings and attendance bonus.

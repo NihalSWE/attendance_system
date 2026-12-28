@@ -6,12 +6,14 @@ out comes from the company's salary rules for that month (``payroll.policy``);
 a company that never changed them gets the standard rules agreed on
 2026-09-12:
 
-- **Monthly**: base − (absent + unpaid-leave days, half days counting 0.5)
-  × base ÷ 30. Weekly offs, holidays and paid leave are not deducted; an
+- **Monthly**: base − (absent + unpaid-leave days) × base ÷ 30, and a half day
+  loses only the hours not worked (2026-12-28; it was half a day's pay). Weekly offs, holidays and paid leave are not deducted; an
   unpaid holiday or weekly off is.
-- **Daily**: rate × payable working days (present 1, half day 0.5, paid leave
-  1). Weekly offs and holidays are not paid.
+- **Daily**: rate × payable working days (present 1, paid leave 1), and a
+  half day the hours worked on it. Weekly offs and holidays are not paid.
 - **Hourly**: rate × hours worked, plus paid leave hours.
+- With "adjust hours over the week / month" on, late hours are first made up by
+  longer days of the same period (``payroll.hours``).
 
 The rate is the compensation in force at the end of the month (proration for a
 mid-month change is on the plan, step A11). Runs stay **draft** and can be
@@ -55,7 +57,7 @@ from payroll.models import (
     PayrollRun,
     PayrollSettings,
 )
-from payroll import attendance_bonus, overrides, overtime_overrides, paygroups, periods
+from payroll import attendance_bonus, hours as period_hours, overrides, overtime_overrides, paygroups, periods
 from payroll.penalties import PayValue, assess, rules_in_force
 from payroll.policy import STANDARD_RULES, plain, rules_for
 from payroll.rounding import deducted, earned
@@ -168,10 +170,6 @@ def expected_minutes(record):
     return max(minutes, 0)
 
 
-def _percent(fraction):
-    return f"{plain(fraction * 100)}%"
-
-
 def _per_day(rules, rate, records, days_in_month):
     """One day's pay for a monthly salary, by the company's chosen method."""
     if rules.per_day_method == Method.FIXED_DIVISOR:
@@ -184,9 +182,39 @@ def _per_day(rules, rate, records, days_in_month):
     return Decimal("0")
 
 
-def _monthly_deductions(rules, per_day, records):
+def _hours(minutes):
+    return Decimal(minutes) / Decimal("60")
+
+
+def _h(minutes):
+    """Minutes as hours in a payslip line: 44 h, 9.5 h."""
+    return f"{plain(money(_hours(minutes)))} h"
+
+
+def _short_days(records, hours=None):
+    """``[(day, minutes missing)]`` of the days that did not reach their shift's
+    paid hours: half days, or - when hours are counted over the period - any
+    day they came in."""
+    found = []
+    for record in records:
+        if record.attendance_status == Status.HALF_DAY or (
+                hours is not None and record.attendance_status == Status.PRESENT):
+            # A half day on its own keeps what was made up after the shift.
+            short = period_hours.short_minutes(record, None if hours is not None else _half_day_minutes(record))
+            if short:
+                found.append((record, short))
+    return found
+
+
+def _half_day_minutes(record):
+    """The hours a half day pays: worked, or as somebody set it by hand."""
+    return max(record.worked_minutes, period_hours.shift_minutes(record))
+
+
+def _monthly_deductions(rules, per_day, records, hours=None):
     """Deduction lines for a monthly salary. Leave and unpaid days off are
-    always deducted; absence follows the company's absence method."""
+    always deducted; absence follows the company's absence method. ``hours``
+    (``payroll.hours``): the missing hours are the whole period's."""
     lines = []
 
     def add(code, label, quantity, amount=None):
@@ -195,7 +223,6 @@ def _monthly_deductions(rules, per_day, records):
             lines.append(("deduction", code, label, quantity, per_day, deducted(value)))
 
     absent = Decimal(sum(1 for r in records if r.attendance_status == Status.ABSENT))
-    half_days = [r for r in records if r.attendance_status == Status.HALF_DAY]
     incomplete = Decimal(sum(1 for r in records if r.attendance_status == Status.INCOMPLETE))
     # Leave days, and days worked with a half-day leave (unpaid half = 0.5).
     unpaid_leave = sum(
@@ -210,16 +237,26 @@ def _monthly_deductions(rules, per_day, records):
 
     if rules.absence_method == Absence.DAY_FRACTION:
         add("ABSENT", "Absent days", absent)
-        add(
-            "HALF_DAY",
-            f"Half days ({len(half_days)}, {_percent(ONE - rules.half_day_pay)} unpaid each)",
-            Decimal(len(half_days)) * (ONE - rules.half_day_pay),
-        )
+        if hours is None:
+            short_days = _short_days(records)
+            missing = sum(short for _record, short in short_days)
+            if missing:
+                value = sum((per_day / shift_hours(r) * _hours(short) for r, short in short_days), Decimal("0"))
+                count = len(short_days)
+                lines.append((
+                    "deduction", "HALF_DAY",
+                    f"Half days ({count}), only the hours not worked",
+                    _hours(missing), value / _hours(missing), deducted(value),
+                ))
+        elif hours.short:
+            lines.append(_hours_short_line(hours))
         add("INCOMPLETE", "Incomplete days (no check-out)", incomplete * (ONE - rules.incomplete_pay))
     elif rules.absence_method == Absence.SCHEDULED_MINUTES:
         add("ABSENT", "Absent days", absent)
         short_minutes, short_amount = 0, Decimal("0")
-        for record in records:
+        if hours is not None and hours.short:
+            lines.append(_hours_short_line(hours))
+        for record in records if hours is None else ():
             if record.attendance_status not in (Status.PRESENT, Status.HALF_DAY):
                 continue
             leave_day = getattr(record, "leave_day", None)
@@ -242,6 +279,12 @@ def _monthly_deductions(rules, per_day, records):
     return lines
 
 
+def _hours_short_line(hours):
+    return ("deduction", "SHORT_HOURS",
+            f"Hours missing over the {hours.period} (needed {_h(hours.needed)}, worked {_h(hours.worked)})",
+            _hours(hours.short), hours.short_value / _hours(hours.short), deducted(hours.short_value))
+
+
 def _nothing_earned(lines):
     """A monthly salary deducted in full pays 0. Each deduction is rounded
     down, so several of them can leave a taka or two of the basic behind: the
@@ -256,15 +299,47 @@ def _nothing_earned(lines):
 
 
 def _day_pay(record, rules):
-    """How much of a day a daily-rate employee is paid for."""
+    """How much of a day a daily-rate employee is paid for. A half day that
+    is short of hours is paid by the hour instead (``_daily_lines``)."""
     status = record.attendance_status
     if status == Status.HALF_DAY:
-        return rules.half_day_pay
+        return ONE
     if status == Status.INCOMPLETE:
         return rules.incomplete_pay
     if status in (Status.PRESENT, Status.LEAVE):
         return record.payable_fraction
     return Decimal("0")
+
+
+def _daily_lines(rate, rules, records, hours=None):
+    """``(earning lines, days paid by the hour)`` for a daily rate: the days
+    paid in full, and the short ones for their hours."""
+    if hours is not None and not hours.short:
+        short_days = []           # everything missed was made up: all full days
+    else:
+        short_days = _short_days(records, hours)
+    by_the_hour = {id(record) for record, _short in short_days}
+    payable = sum((
+        # A short day's hours are on their own line; what is left here is the
+        # paid part of a part-day leave.
+        _day_pay(r, rules) - (Decimal(period_hours.needed_minutes(r)) / (shift_hours(r) * 60)
+                              if id(r) in by_the_hour else 0)
+        for r in records), Decimal("0"))
+    lines = [("earning", "DAYS", "Payable days worked", payable, rate, earned(payable * rate))]
+    if short_days:
+        worked = sum(period_hours.needed_minutes(r) - short for r, short in short_days)
+        value = sum((rate / shift_hours(r) * _hours(period_hours.needed_minutes(r) - short)
+                     for r, short in short_days), Decimal("0"))
+        count = len(short_days)
+        label = f"Short days ({count}), paid for the hours worked"
+        if hours is not None:
+            worked += hours.covered
+            value += hours.missed_value - hours.short_value
+            label = (f"Short days ({count}), paid for the hours worked "
+                     f"(needed {_h(hours.needed)} over the {hours.period}, worked {_h(hours.worked)})")
+        if worked:
+            lines.append(("earning", "HOURS", label, _hours(worked), value / _hours(worked), earned(value)))
+    return lines, len(short_days)
 
 
 def shift_hours(record):
@@ -273,7 +348,18 @@ def shift_hours(record):
     return Decimal(minutes or 480) / Decimal("60")
 
 
-def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_override=None):
+def _hourly_rate(pay_basis, rate, rules, records, days_in_month):
+    """A function giving a day's plain hourly rate: the employee's own for
+    hourly staff, a day's pay ÷ the shift's paid hours for everybody else."""
+    if pay_basis == EmployeeCompensation.PayBasis.HOURLY:
+        return lambda record: rate
+    daily = rate
+    if pay_basis == EmployeeCompensation.PayBasis.MONTHLY:
+        daily = _per_day(rules, rate, records, days_in_month) or rate / rules.divisor
+    return lambda record: daily / shift_hours(record)
+
+
+def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_override=None, hours=None):
     """Earning lines for approved overtime, and the per-day evidence.
 
     Each day's approved minutes pass the minimum and rounding, then pay
@@ -281,17 +367,14 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
     weekly off, the overtime one otherwise. The hourly rate is the employee's
     own for hourly staff; a day's pay ÷ the shift's hours for daily and
     monthly staff (a monthly day is worked out as the absence deduction is).
+
+    With ``hours`` (``payroll.hours``) the overtime of working days is one
+    figure, what the whole period has over its needed hours; days off stay
+    day by day.
     """
     if not rules.pays_overtime:
         return [], []
-    per_day = None
-    if pay_basis == EmployeeCompensation.PayBasis.MONTHLY:
-        per_day = _per_day(rules, rate, records, days_in_month) or rate / rules.divisor
-    def hourly_rate(record):
-        if pay_basis == EmployeeCompensation.PayBasis.HOURLY:
-            return rate
-        daily = rate if pay_basis == EmployeeCompensation.PayBasis.DAILY else per_day
-        return daily / shift_hours(record)
+    hourly_rate = _hourly_rate(pay_basis, rate, rules, records, days_in_month)
 
     if overtime_override is not None:
         # These are already payable cycle totals, not a fabricated daily scan.
@@ -326,6 +409,8 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
     groups = {}
     details = []
     for record in records:
+        if hours is not None and record.attendance_status not in (Status.HOLIDAY, Status.WEEKLY_OFF):
+            continue
         approved = getattr(record, "approved_overtime_minutes", 0)
         paid = rules.payable_overtime(approved)
         if not paid:
@@ -348,6 +433,23 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
             "amount": str(money(amount)),
         })
     lines = []
+    if hours is not None:
+        paid = rules.payable_overtime(hours.overtime)
+        if paid:
+            paid_rate = hours.overtime_rate * rules.overtime_multiplier
+            amount = _hours(paid) * paid_rate
+            lines.append((
+                "earning", "OVERTIME",
+                f"Overtime over the {hours.period} (needed {_h(hours.needed)}, worked {_h(hours.worked)}, "
+                f"{plain(rules.overtime_multiplier)}× the hourly rate)",
+                money(_hours(paid)), paid_rate, earned(amount),
+            ))
+            details.append({
+                "source": hours.period, "approved_minutes": hours.overtime, "paid_minutes": paid,
+                "hourly_rate": str(money(hours.overtime_rate)),
+                "multiplier": plain(rules.overtime_multiplier), "day_off": False,
+                "amount": str(money(amount)),
+            })
     for day_off, code, label, multiplier in (
         (False, "OVERTIME", "Overtime", rules.overtime_multiplier),
         (True, "DAY_OFF_WORK", "Work on holidays / weekly offs", rules.day_off_multiplier),
@@ -368,7 +470,8 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
 def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
                   penalty_rules=(), waived=frozenset(), employee_key="", adjustments=(),
                   employed_days=None, basic_segments=None, components=(), inactive_days=(),
-                  worked_hours=None, attendance_bonus=None, overtime_override=None):
+                  worked_hours=None, attendance_bonus=None, overtime_override=None,
+                  hours_over=None):
     """Lines and totals for one employee. Pure: no database writes.
 
     ``inactive_days`` are the employed days of the month they were inactive
@@ -389,8 +492,17 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
     ``attendance_bonus`` (``payroll.attendance_bonus.Bonus``, 2026-11-04) adds
     its earning after the penalties - their cap is a percent of the gross
     without it - and what was decided comes back in ``result["attendance_bonus"]``.
+
+    ``hours_over`` ("week" or "month", ``payroll.hours``, 2026-12-28) adds the
+    period's hours up before anything is overtime or missing; the working
+    comes back in ``result["hours"]``. Hours set by hand are taken as they are.
     """
     rules = rules or STANDARD_RULES
+    hours = None
+    if hours_over and worked_hours is None:
+        records = period_hours.days_worked(records)
+        hours = period_hours.count(
+            records, hours_over, _hourly_rate(pay_basis, Decimal(rate), rules, records, days_in_month))
     counts = summarise(records)
     if worked_hours is not None:
         # Hours set by hand for the period (payroll/overrides.py, 2026-10-31).
@@ -443,11 +555,13 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
             ))
         per_day = _per_day(rules, rate, records, days_in_month)
         if per_day:
-            lines.extend(_monthly_deductions(rules, per_day, records))
+            lines.extend(_monthly_deductions(rules, per_day, records, hours))
         _nothing_earned(lines)
     elif pay_basis == EmployeeCompensation.PayBasis.DAILY:
-        payable = sum((_day_pay(r, rules) for r in records), Decimal("0"))
-        lines.append(("earning", "DAYS", "Payable days worked", payable, rate, earned(payable * rate)))
+        daily_lines, short_days = _daily_lines(rate, rules, records, hours)
+        lines.extend(daily_lines)
+        if short_days:
+            counts["short_days"] = short_days
         if rules.daily_paid_days_off and paid_off:
             days_off = Decimal(len(paid_off))
             lines.append((
@@ -455,8 +569,14 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
                 days_off, rate, earned(days_off * rate),
             ))
     else:
-        hours = Decimal(counts["worked_minutes"]) / Decimal("60")
-        lines.append(("earning", "HOURS", "Hours worked", money(hours), rate, earned(hours * rate)))
+        if hours is None:
+            worked = _hours(counts["worked_minutes"])
+        else:
+            # Inside the shifts, and what longer days made up; the rest is overtime.
+            worked = _hours(hours.covered + sum(
+                period_hours.shift_minutes(r) if r.attendance_status in period_hours.WORKED else r.worked_minutes
+                for r in records))
+        lines.append(("earning", "HOURS", "Hours worked", money(worked), rate, earned(worked * rate)))
         incomplete_minutes = sum(
             (Decimal(expected_minutes(r)) * rules.incomplete_pay
              for r in records if r.attendance_status == Status.INCOMPLETE),
@@ -479,7 +599,8 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
                     money(off_hours), rate, earned(off_hours * rate),
                 ))
 
-    overtime_lines, overtime = _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_override)
+    overtime_lines, overtime = _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_override,
+                                               hours)
     lines.extend(overtime_lines)
 
     # Allowances and recurring deductions (A11). After basic, because a
@@ -564,6 +685,8 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
         "overtime": overtime,
         "adjustments": adjustment_lines,
         "attendance_bonus": bonus_detail,
+        "hours": hours.describe(sum(d["paid_minutes"] for d in overtime if d.get("source") == hours.period))
+        if hours is not None else None,
     }
 
 
@@ -919,6 +1042,7 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
     )
 
     rules = rules_for(company_id, first)
+    hours_over = period_hours.period_for(rules, pay_group)
     penalty_rules = rules_in_force(company_id, first)
 
     with use_company(company_id):
@@ -1093,7 +1217,7 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
                         bonus.records.extend(week_days)
                         bonus.basic += attendance_bonus.basic_of(calculate_pay(
                             compensation.pay_basis, compensation.base_rate, week_days,
-                            rules=rules, days_in_month=full_days,
+                            rules=rules, days_in_month=full_days, hours_over=hours_over,
                             worked_hours=(week_override.hours if week_override is not None
                                           and week_override.present_days is None else None))["lines"])
                     bonus.blocked = attendance_bonus.blocked_by(
@@ -1115,6 +1239,7 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
                 worked_hours=override.hours if override is not None and override.present_days is None else None,
                 attendance_bonus=bonus,
                 overtime_override=overtime_override,
+                hours_over=hours_over,
             )
             payroll_record = PayrollRecord.objects.create(
                 company=membership.company, payroll_run=run, employee=employee,
@@ -1137,6 +1262,7 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
                     "counts": result["counts"],
                     "rules": result["rules"],
                     "overtime": result["overtime"],
+                    "hours": result["hours"],
                     "override": overrides.describe(override),
                     "overtime_override": overtime_overrides.describe(overtime_override),
                     "attendance_bonus": result["attendance_bonus"],
@@ -1223,6 +1349,11 @@ def attendance_fingerprints(company_id, period, employee_ids=None):
     """``{employee_id: digest}`` of the attendance a month's pay comes from."""
     import hashlib
 
+    fields = FINGERPRINT_FIELDS
+    rules = rules_for(company_id, period.start_date)
+    if rules.balance_weekly or rules.balance_monthly:
+        # Hours counted over the period read these two as well (payroll/hours.py).
+        fields += ("shift_minutes", "after_shift_minutes")
     rows = {}
     with use_company(company_id):
         days = AttendanceRecord.objects.filter(
@@ -1230,7 +1361,7 @@ def attendance_fingerprints(company_id, period, employee_ids=None):
         ).order_by("employee_id", "work_date")
         if employee_ids is not None:
             days = days.filter(employee_id__in=list(employee_ids))
-        for values in days.values_list("employee_id", *FINGERPRINT_FIELDS):
+        for values in days.values_list("employee_id", *fields):
             rows.setdefault(values[0], []).append(
                 "|".join(str(value) for value in values[1:]))
         # Present days set by hand change the pay as a fixed day does (2026-10-31).

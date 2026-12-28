@@ -208,11 +208,21 @@ def _overtime_context(request, company_id, person, first, last, pay_group):
     period's rules, what was set by hand, and whether this viewer may set it
     (whoever may prepare salary in the person's branch)."""
     from payroll.policy import rules_for
+    from payroll import hours
     from payroll.services import salary_branches
 
     rules = rules_for(company_id, first)
     regular = day_off = 0
+    override, over = person["override"], hours.period_for(rules, pay_group)
+    if override is not None and override.present_days is None:
+        over = None          # hours set by hand are taken as they are
+    found = None
+    if over:
+        found = hours.count(hours.days_worked(overrides.apply(person["records"], override)), over)
+        regular = rules.payable_overtime(found.overtime)
     for record in person["records"]:
+        if over and record.attendance_status not in ("holiday", "weekly_off"):
+            continue
         paid = rules.payable_overtime(getattr(record, "approved_overtime_minutes", 0))
         if record.attendance_status in ("holiday", "weekly_off"):
             day_off += paid
@@ -220,6 +230,7 @@ def _overtime_context(request, company_id, person, first, last, pay_group):
             regular += paid
     _membership, branches = salary_branches(request.user, company_id, "salary.prepare")
     return {
+        "hours": found.describe(regular) if found else None,
         "ot_regular": regular / 60, "ot_day_off": day_off / 60, "ot_pays": rules.pays_overtime,
         "ot_step": rules.overtime_step,
         # The boxes step in whole blocks: 60 minutes -> 1, 30 -> 0.5, 15 -> 0.25.
