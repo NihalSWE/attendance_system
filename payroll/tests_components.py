@@ -115,8 +115,8 @@ class PayTests(ComponentCase):
     def test_an_allowance_given_mid_month_is_paid_for_its_days(self):
         self.give(self.component(), start=datetime.date(2026, 8, 17))
         line = self.lines(self.payslip())["HOUSE_RENT"]
-        # 15 of August's 31 days: 4000 x 15/31.
-        self.assertEqual(line.amount, (Decimal("4000") * 15 / 31).quantize(Decimal("0.01")))
+        # 15 of August's 31 days: 4000 x 15/31 = 1,935.48, rounded up.
+        self.assertEqual(line.amount, Decimal("1936.00"))
         self.assertIn("15 of 31 days", line.description)
 
     def test_an_amount_can_differ_from_the_company_default(self):

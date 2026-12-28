@@ -47,6 +47,7 @@ from payroll.models import (
     PayrollRecord,
     PayrollRun,
 )
+from payroll.rounding import deducted, earned
 
 Status = LfaClaim.Status
 Method = LfaSettings.AmountMethod
@@ -63,6 +64,12 @@ SETTINGS_FIELDS = (
 
 def _money(value):
     return Decimal(value).quantize(CENT, ROUND_HALF_UP)
+
+
+def _whole(amount, cap=None):
+    """Up to the next whole taka (payroll/rounding.py), but never over the most allowed."""
+    whole = earned(amount)
+    return deducted(cap) if cap and whole > cap else whole
 
 
 def _add_months(day, months):
@@ -194,7 +201,7 @@ def amount_for(settings, employee, on, cycle):
         how += f", {months} of 12 months"
     if amount is not None and settings.max_amount:
         amount = min(amount, settings.max_amount)
-    return (_money(amount) if amount is not None else None), currency, how
+    return (_whole(amount, settings.max_amount) if amount is not None else None), currency, how
 
 
 def allowances(employee, on, basic):
@@ -444,7 +451,7 @@ def decide(*, actor, company_id, claim_id, approve, amount=None, pay_month=None,
                     raise ValidationError({"amount": "Give the amount to pay."})
                 if cap and amount > cap:
                     raise ValidationError({"amount": f"The most that can be approved is {cap}."})
-                claim.approved_amount = _money(amount)
+                claim.approved_amount = _whole(amount, cap)
                 if claim.payment == Payment.WITH_SALARY:
                     if pay_month is None:
                         raise ValidationError({"pay_month": "Choose the salary month."})

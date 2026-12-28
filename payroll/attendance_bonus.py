@@ -35,6 +35,7 @@ from attendance.models import AttendanceRecord
 from auditlog.services import record_company_event
 from common.tenant import use_company
 from payroll.models import AttendanceBonusRate
+from payroll.rounding import earned
 
 Status = AttendanceRecord.AttendanceStatus
 WORKING = (Status.PRESENT, Status.HALF_DAY, Status.LEAVE, Status.INCOMPLETE, Status.ABSENT)
@@ -116,11 +117,11 @@ class Bonus:
             return None, detail
         base = self.basic if self.basic is not None else basic_earned
         if self.percent is not None:
-            value = money(base * self.percent / Decimal("100"))
+            value = earned(base * self.percent / Decimal("100"))
             how = f"{_text(self.percent)}% of basic {base:,.2f}"
             detail["base"] = str(money(base))
         else:
-            value = money(self.amount)
+            value = earned(self.amount)
             how = "flat amount"
         detail["paid"], detail["value"] = value > 0, str(value)
         if value <= 0:

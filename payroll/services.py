@@ -58,6 +58,7 @@ from payroll.models import (
 from payroll import attendance_bonus, overrides, overtime_overrides, paygroups, periods
 from payroll.penalties import PayValue, assess, rules_in_force
 from payroll.policy import STANDARD_RULES, plain, rules_for
+from payroll.rounding import deducted, earned
 
 CENT = Decimal("0.01")
 ONE = Decimal("1")
@@ -191,7 +192,7 @@ def _monthly_deductions(rules, per_day, records):
     def add(code, label, quantity, amount=None):
         if quantity:
             value = per_day * quantity if amount is None else amount
-            lines.append(("deduction", code, label, quantity, per_day, money(value)))
+            lines.append(("deduction", code, label, quantity, per_day, deducted(value)))
 
     absent = Decimal(sum(1 for r in records if r.attendance_status == Status.ABSENT))
     half_days = [r for r in records if r.attendance_status == Status.HALF_DAY]
@@ -231,7 +232,7 @@ def _monthly_deductions(rules, per_day, records):
         if short_minutes:
             lines.append((
                 "deduction", "SHORT_MINUTES", "Minutes short of the shift",
-                Decimal(short_minutes), short_amount / Decimal(short_minutes), money(short_amount),
+                Decimal(short_minutes), short_amount / Decimal(short_minutes), deducted(short_amount),
             ))
         add("INCOMPLETE", "Incomplete days (no check-out)", incomplete * (ONE - rules.incomplete_pay))
     # Absence.RULE_ONLY: absence is left to penalty rules.
@@ -239,6 +240,19 @@ def _monthly_deductions(rules, per_day, records):
     add("UNPAID_LEAVE", "Unpaid leave days", unpaid_leave)
     add("UNPAID_OFF", "Unpaid holidays / weekly offs", unpaid_off)
     return lines
+
+
+def _nothing_earned(lines):
+    """A monthly salary deducted in full pays 0. Each deduction is rounded
+    down, so several of them can leave a taka or two of the basic behind: the
+    last one takes it."""
+    exact, whole = Decimal("0"), Decimal("0")
+    for kind, _code, _label, quantity, unit, amount in lines:
+        sign = 1 if kind == "earning" else -1
+        exact += sign * quantity * unit
+        whole += sign * amount
+    if money(exact) <= 0 < whole and lines[-1][0] == "deduction":
+        lines[-1] = (*lines[-1][:-1], lines[-1][-1] + whole)
 
 
 def _day_pay(record, rules):
@@ -301,7 +315,7 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
             reference = max(category or eligible, key=lambda r: r.work_date)
             hourly = hourly_rate(reference)
             paid_rate = hourly * multiplier
-            amount = money(hours * paid_rate)
+            amount = earned(hours * paid_rate)
             lines.append(("earning", code, f"{label} (cycle hours set by hand, {plain(multiplier)}× the hourly rate)",
                           hours, paid_rate, amount))
             details.append({"source": "cycle_override", "paid_minutes": str(hours * 60),
@@ -346,7 +360,7 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
         lines.append((
             "earning", code,
             f"{label} ({days} day{'s' if days != 1 else ''}, {plain(multiplier)}× the hourly rate)",
-            money(hours), group["amount"] / hours, money(group["amount"]),
+            money(hours), group["amount"] / hours, earned(group["amount"]),
         ))
     return lines, details
 
@@ -400,7 +414,7 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
                     "earning", "BASIC",
                     f"Basic salary {segment_rate:,.2f} ({segment_first:%d %b}–{segment_last:%d %b}, "
                     f"{days} of {days_in_month} days)",
-                    share, segment_rate, money(segment_rate * share),
+                    share, segment_rate, earned(segment_rate * share),
                 ))
         elif employed_days is not None and employed_days < days_in_month:
             # Joined or left inside the month (A11 part 3): pay the employed
@@ -409,10 +423,10 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
             lines.append((
                 "earning", "BASIC",
                 f"Basic salary ({employed_days} of {days_in_month} days employed)",
-                share, rate, money(rate * share),
+                share, rate, earned(rate * share),
             ))
         else:
-            lines.append(("earning", "BASIC", "Basic salary", ONE, rate, money(rate)))
+            lines.append(("earning", "BASIC", "Basic salary", ONE, rate, earned(rate)))
         if inactive_days:
             def rate_on(day):
                 for segment_rate, segment_first, segment_last in basic_segments or ():
@@ -425,23 +439,24 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
             lines.append((
                 "deduction", "INACTIVE",
                 f"Inactive days ({count} of {days_in_month} days), not paid",
-                Decimal(count), unpaid / Decimal(count), money(unpaid),
+                Decimal(count), unpaid / Decimal(count), deducted(unpaid),
             ))
         per_day = _per_day(rules, rate, records, days_in_month)
         if per_day:
             lines.extend(_monthly_deductions(rules, per_day, records))
+        _nothing_earned(lines)
     elif pay_basis == EmployeeCompensation.PayBasis.DAILY:
         payable = sum((_day_pay(r, rules) for r in records), Decimal("0"))
-        lines.append(("earning", "DAYS", "Payable days worked", payable, rate, money(payable * rate)))
+        lines.append(("earning", "DAYS", "Payable days worked", payable, rate, earned(payable * rate)))
         if rules.daily_paid_days_off and paid_off:
             days_off = Decimal(len(paid_off))
             lines.append((
                 "earning", "PAID_OFF", "Paid holidays and weekly offs",
-                days_off, rate, money(days_off * rate),
+                days_off, rate, earned(days_off * rate),
             ))
     else:
         hours = Decimal(counts["worked_minutes"]) / Decimal("60")
-        lines.append(("earning", "HOURS", "Hours worked", money(hours), rate, money(hours * rate)))
+        lines.append(("earning", "HOURS", "Hours worked", money(hours), rate, earned(hours * rate)))
         incomplete_minutes = sum(
             (Decimal(expected_minutes(r)) * rules.incomplete_pay
              for r in records if r.attendance_status == Status.INCOMPLETE),
@@ -451,17 +466,17 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
             incomplete_hours = incomplete_minutes / Decimal("60")
             lines.append((
                 "earning", "INCOMPLETE", "Incomplete days (shift hours, no check-out)",
-                money(incomplete_hours), rate, money(incomplete_hours * rate),
+                money(incomplete_hours), rate, earned(incomplete_hours * rate),
             ))
         leave_hours = Decimal(counts["paid_leave_minutes"]) / Decimal("60")
         if leave_hours:
-            lines.append(("earning", "PAID_LEAVE", "Paid leave hours", money(leave_hours), rate, money(leave_hours * rate)))
+            lines.append(("earning", "PAID_LEAVE", "Paid leave hours", money(leave_hours), rate, earned(leave_hours * rate)))
         if rules.hourly_paid_days_off and paid_off:
             off_hours = Decimal(sum(expected_minutes(r) for r in paid_off)) / Decimal("60")
             if off_hours:
                 lines.append((
                     "earning", "PAID_OFF", "Paid holidays and weekly offs (shift hours)",
-                    money(off_hours), rate, money(off_hours * rate),
+                    money(off_hours), rate, earned(off_hours * rate),
                 ))
 
     overtime_lines, overtime = _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_override)
@@ -491,7 +506,8 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
                 "CORRECTION" if source else ("BONUS" if kind == "earning" else "DEDUCTION")),
             f"{adjustment.reason} (correction for {source.name})" if source
             else adjustment.reason,
-            ONE, adjustment.amount, money(adjustment.amount),
+            ONE, adjustment.amount,
+            earned(adjustment.amount) if kind == "earning" else deducted(adjustment.amount),
         ))
 
     gross = sum((amount for kind, *_, amount in lines if kind == "earning"), Decimal("0"))
@@ -607,16 +623,17 @@ def component_lines(components, basic_earned, days_in_month):
     """
     lines = []
     for kind, code, name, method, value, days in components:
+        whole = earned if kind == "earning" else deducted
         value = Decimal(value or 0)
         if not value:
             continue
         if method == "percent_of_basic":
-            amount = money(basic_earned * value / Decimal("100"))
+            amount = whole(basic_earned * value / Decimal("100"))
             label = f"{name} ({plain(value)}% of basic)"
             quantity, unit = value / Decimal("100"), basic_earned
         else:
             share = Decimal(days) / Decimal(days_in_month) if days < days_in_month else ONE
-            amount = money(value * share)
+            amount = whole(value * share)
             label = name if share == ONE else (
                 f"{name} ({days} of {days_in_month} days)")
             quantity, unit = share, value

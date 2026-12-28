@@ -129,10 +129,10 @@ class CalculationRulesTests(SimpleTestCase):
 
     def test_net_salary_is_rounded_with_a_visible_line(self):
         month = [day(S.PRESENT)] * 20 + [day(S.ABSENT, "0", 0)]
-        # 30001 - 1000.03 = 29000.97
+        # 30001 - 1000 (1000.03 rounded down) = 29001
         up = calculate_pay("monthly", Decimal("30001"), month, rules(money_rounding_increment=Decimal("10")))
         self.assertEqual(up["net"], Decimal("29000.00"))
-        self.assertEqual(lines_by_code(up)["ROUNDING"], Decimal("0.97"))
+        self.assertEqual(lines_by_code(up)["ROUNDING"], Decimal("1.00"))
         self.assertEqual(up["gross"] - up["deductions"], up["net"])
         ceiling = calculate_pay(
             "monthly", Decimal("30001"), month,
