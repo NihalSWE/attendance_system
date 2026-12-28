@@ -262,6 +262,8 @@
                                                 Net pay rounded down
                                             {% elif line.code == "SHORT_MINUTES" %}
                                                 {{ line.quantity|floatformat:"0" }} minutes short of the shift across the month
+                                            {% elif line.code == "SHORT_HOURS" or line.code == "HALF_DAY" and "hours not worked" in line.description %}
+                                                {{ line.quantity|floatformat:"-2" }} hour{{ line.quantity|pluralize }} × {{ line.rate|money }} an hour
                                             {% else %}
                                                 {{ line.quantity|floatformat:"-2" }} day{{ line.quantity|pluralize }} × {{ line.rate|money }} a day
                                             {% endif %}
@@ -461,6 +463,11 @@
                     <div class="alert alert--info">Overtime hours set for this cycle: {{ ot.hours }} regular + {{ ot.day_off_hours }} holiday / weekly-off hours{% if not for_employee %}, by {{ ot.by }}: “{{ ot.reason }}”{% endif %}. The earnings above use these payable hours.</div>
                 {% endwith %}
             {% endif %}
+            {% if record.calculation_snapshot.hours %}
+                {% with h=record.calculation_snapshot.hours %}
+                    <p class="t-muted" id="slip-hours">Hours over the {{ h.period }}: <strong>{{ h.needed|hm }}</strong> needed, <strong>{{ h.worked|hm }}</strong> worked{% if h.covered %} ({{ h.covered|hm }} missed and made up by longer days){% endif %}{% if h.short %}; <strong>{{ h.short|hm }}</strong> missing{% elif h.overtime %}; <strong>{{ h.overtime|hm }}</strong> over{% endif %}.</p>
+                {% endwith %}
+            {% endif %}
             {% if by_hand %}
                 <div class="alert alert--info">
                     {% if by_hand.present_days is not None %}Present days set by hand: {{ by_hand.present_days }} (the scans showed {{ by_hand.scan_present_days }}){% else %}Hours set by hand: {{ by_hand.hours }} (the scans showed {{ by_hand.scan_hours }}){% endif %}{% if not for_employee %}, by {{ by_hand.by }}: “{{ by_hand.reason }}”{% endif %}.
@@ -541,10 +548,10 @@
                 </div>
                 <div class="slip-stats__item">
                     <dt>
-                        Hours in office
+                        {% if record.calculation_snapshot.hours %}Hours worked{% else %}Hours in office{% endif %}
                     </dt>
                     <dd>
-                        {% widthratio counts.worked_minutes 60 1 %}
+                        {% if record.calculation_snapshot.hours %}{% widthratio record.calculation_snapshot.hours.worked 60 1 %}{% else %}{% widthratio counts.worked_minutes 60 1 %}{% endif %}
                     </dd>
                 </div>
             </dl>

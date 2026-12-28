@@ -210,12 +210,11 @@
                         {% include "leaves/includes/field.html" with field=rules_form.monthly_proration_method %}
                         {% include "leaves/includes/field.html" with field=rules_form.monthly_divisor %}
                         {% include "leaves/includes/field.html" with field=rules_form.absence_deduction_method %}
-                        {% include "leaves/includes/field.html" with field=rules_form.half_day_pay_percent %}
                         {% include "leaves/includes/field.html" with field=rules_form.incomplete_day_treatment %}
                     </div>
                     <div class="stack">
                         {% for field in rules_form %}
-                            {% if field.widget_type == "checkbox" and field.name != "allow_negative_net_pay" and "bonus_" not in field.name %}
+                            {% if field.widget_type == "checkbox" and field.name != "allow_negative_net_pay" and "bonus_" not in field.name and "balance_" not in field.name %}
                                 <label class="check">
                                     {{ field }}
                                     <span>
@@ -277,6 +276,19 @@
                         reject a day, and set when they left if they never scanned out. The hourly rate of monthly staff is one day's pay ÷ the
                         shift's hours; of daily staff, the daily rate ÷ the shift's hours.
                     </p>
+                    <div class="stack" id="hours-added-up">
+                        <label class="check">{{ rules_form.balance_hours_weekly }}<span>{{ rules_form.balance_hours_weekly.label }}</span></label>
+                        <label class="check">{{ rules_form.balance_hours_monthly }}<span>{{ rules_form.balance_hours_monthly.label }}</span></label>
+                        <p class="field__help">
+                            With this on, longer days first make up for late or missing hours, and only what is left
+                            is overtime. Example: an 8-hour shift, 5 days, worked 5 + 3 + 9½ + 12½ + 14 = 44 hours.
+                            40 were needed, so full pay and 4 hours of overtime. If the total is short, only the
+                            missing hours are not paid. An absent day stays unpaid, and work on a weekly off or
+                            holiday is paid on its own. All time after the shift counts, also before the shift's
+                            “overtime starts after” minutes. Late penalty rules, if you have any, still apply.
+                            Off: overtime is counted day by day.
+                        </p>
+                    </div>
                     <div class="grid grid--2">
                         {% include "leaves/includes/field.html" with field=rules_form.overtime_multiplier %}
                         {% include "leaves/includes/field.html" with field=rules_form.holiday_overtime_multiplier %}

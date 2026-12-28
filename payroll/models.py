@@ -92,10 +92,13 @@ class PayrollPolicyVersion(TenantOwned, ActorTracked):
     # employee's Incomplete day (no check-out) is paid the shift's hours, as
     # monthly and daily staff already had it counted present until reviewed.
     CONFIG_DEFAULTS = {
-        "half_day_pay_percent": "50",
         "incomplete_day_treatment": "pay_full",
         "daily_paid_days_off": False,
         "hourly_paid_days_off": False,
+        # Hours added up over the pay period, late ones made up by longer days
+        # (2026-12-28, payroll/hours.py).
+        "balance_hours_weekly": False,      # weekly workers, over the week
+        "balance_hours_monthly": False,     # monthly staff, over the salary month
         # Attendance bonus (2026-11-04, payroll/attendance_bonus.py): off by
         # default. Days None = every working day of the period; else at least
         # that many present days. The percent is of the period's basic pay.
@@ -106,10 +109,13 @@ class PayrollPolicyVersion(TenantOwned, ActorTracked):
         "bonus_weekly_by_month": False,     # weekly workers, once a month instead
         "bonus_percent": None,
     }
+    # Settings that no longer exist; versions saved with them stay as they were.
+    # A half day paid a set % until 2026-12-28; now it pays the hours worked.
+    RETIRED_CONFIG = ("half_day_pay_percent",)
     BONUS_SWITCHES = ("bonus_monthly", "bonus_weekly", "bonus_weekly_by_month")
     INCOMPLETE_CHOICES = (
         ("pay_full", "Paid in full until reviewed"),
-        ("pay_half", "Paid as a half day"),
+        ("pay_half", "Paid half of the day"),
         ("unpaid", "Not paid"),
     )
     OVERTIME_STEPS = (0, 15, 30, 60)
@@ -252,15 +258,9 @@ class PayrollPolicyVersion(TenantOwned, ActorTracked):
         if self.monthly_divisor is not None and not (Decimal("1") <= self.monthly_divisor <= Decimal("31")):
             errors["monthly_divisor"] = "Use a number of days between 1 and 31."
         config = self.calculation_config or {}
-        unknown = set(config) - set(self.CONFIG_DEFAULTS)
+        unknown = set(config) - set(self.CONFIG_DEFAULTS) - set(self.RETIRED_CONFIG)
         if unknown:
             errors["calculation_config"] = f"Unknown setting: {', '.join(sorted(unknown))}."
-        try:
-            half = Decimal(str(config.get("half_day_pay_percent", "50")))
-        except ArithmeticError:
-            half = None
-        if half is None or not (Decimal("0") <= half <= Decimal("100")):
-            errors["calculation_config"] = "A half day's pay must be between 0% and 100%."
         if config.get("incomplete_day_treatment", "pay_full") not in dict(self.INCOMPLETE_CHOICES):
             errors["calculation_config"] = "Unknown treatment for an incomplete day."
         errors.update(self._bonus_errors(config))

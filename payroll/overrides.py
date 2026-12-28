@@ -241,11 +241,17 @@ def apply(records, override):
         if index < wanted:
             if day.attendance_status != Status.PRESENT:
                 day.attendance_status, day.payable_fraction = Status.PRESENT, ONE
+                if getattr(day, "after_shift_minutes", None) is not None:
+                    # What made up the same day's lateness is in the full day now.
+                    made_up = max(0, day.worked_minutes - (day.shift_minutes or 0))
+                    day.after_shift_minutes = max(0, day.after_shift_minutes - made_up)
                 day.worked_minutes = max(day.worked_minutes, expected_minutes(day))
+                day.shift_minutes = day.worked_minutes
                 day.early_out_minutes = 0
         else:
             day.attendance_status, day.payable_fraction = Status.ABSENT, NONE
             day.worked_minutes = day.late_minutes = day.early_out_minutes = 0
+            day.shift_minutes = day.after_shift_minutes = 0
     return days
 
 

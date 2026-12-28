@@ -14,7 +14,7 @@ from django.utils import timezone
 from common import exports
 from common.tenant import use_company
 from organization.services import require_company_membership
-from payroll.services import money
+from payroll.services import _h, money
 
 #: The day counts worth printing, in the order a payslip reads them.
 COUNTS = (
@@ -66,6 +66,10 @@ def build_payslip_pdf(context, *, company, by=""):
         attendance.append(["Late minutes", counts["late_minutes"]])
     if counts.get("overtime_minutes"):
         attendance.append(["Approved overtime minutes", counts["overtime_minutes"]])
+    hours = (record.calculation_snapshot or {}).get("hours")
+    if hours:
+        attendance.append([f"Hours over the {hours['period']}",
+                           f"{_h(hours['needed'])} needed, {_h(hours['worked'])} worked"])
     by_hand = context.get("by_hand")
     manual_ot = (record.calculation_snapshot or {}).get("overtime_override")
     if manual_ot:

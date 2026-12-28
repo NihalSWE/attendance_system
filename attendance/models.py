@@ -231,6 +231,13 @@ class AttendanceRecord(TenantOwned):
     # (plan step A9); until then approved_overtime_minutes stays 0.
     calculated_overtime_minutes = models.PositiveIntegerField(default=0)
     approved_overtime_minutes = models.PositiveIntegerField(default=0)
+    # For salary that counts hours over the week or month (2026-12-28,
+    # payroll/hours.py): the time inside the shift that counts as worked,
+    # nothing made up after it added and a status set by hand followed; and all
+    # the time after the shift that may count, "overtime starts after" not
+    # taken off. Null on days worked out before they existed.
+    shift_minutes = models.PositiveIntegerField(null=True, blank=True)
+    after_shift_minutes = models.PositiveIntegerField(null=True, blank=True)
     late_minutes = models.PositiveIntegerField(default=0)
     early_out_minutes = models.PositiveIntegerField(default=0)
     attendance_status = models.CharField(max_length=16, choices=AttendanceStatus.choices)

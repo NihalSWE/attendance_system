@@ -50,15 +50,17 @@ class FormulaTests(TestCase):
 
     def test_monthly_deducts_base_over_30_per_absent_unpaid_and_half_day(self):
         result = calculate_pay("monthly", Decimal("30000"), self.month())
-        # 2 absent + 1 unpaid leave + 0.5 half day = 3.5 days x 1000
+        # 2 absent + 1 unpaid leave = 3 x 1000, and the half day's 220 missing
+        # minutes at 125 an hour: 458.33, rounded down.
         self.assertEqual(result["gross"], Decimal("30000.00"))
-        self.assertEqual(result["deductions"], Decimal("3500.00"))
-        self.assertEqual(result["net"], Decimal("26500.00"))
+        self.assertEqual(result["deductions"], Decimal("3458.00"))
+        self.assertEqual(result["net"], Decimal("26542.00"))
 
     def test_daily_pays_payable_working_days_only(self):
         result = calculate_pay("daily", Decimal("1000"), self.month())
-        # 20 present + 0.5 half + 1 paid leave; weekly offs and holidays unpaid.
-        self.assertEqual(result["net"], Decimal("21500.00"))
+        # 20 present + 1 paid leave, and the half day's 260 minutes at 125 an hour
+        # (541.67, rounded up); weekly offs and holidays unpaid.
+        self.assertEqual(result["net"], Decimal("21542.00"))
 
     def test_hourly_pays_hours_worked_plus_paid_leave_hours(self):
         result = calculate_pay("hourly", Decimal("100"), self.month())
@@ -211,7 +213,9 @@ class EndToEndTests(TestCase):
         self.assertTrue(deductions)
         for line in deductions:
             with self.subTest(line=line.code):
-                self.assertEqual(line.rate, (Decimal("30000") / 31).quantize(Decimal("0.0001")))
+                # A half day's missing hours: by the hour of the 9-hour shift.
+                hours = 9 if line.code == "HALF_DAY" else 1
+                self.assertEqual(line.rate, (Decimal("30000") / 31 / hours).quantize(Decimal("0.0001")))
         self.assertEqual(
             record.net_pay,
             sum(line.amount for line in earnings) - sum(line.amount for line in deductions),

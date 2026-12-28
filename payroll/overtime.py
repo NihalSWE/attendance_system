@@ -188,6 +188,29 @@ def approved_minutes(paired, *, day_off, decided):
     return paired.in_office_minutes if day_off else paired.overtime_minutes
 
 
+def countable_after_shift(paired, *, decided, allowed=True):
+    """All the time after the shift that may count when salary adds up the
+    hours of the week or month (2026-12-28, ``payroll.hours``).
+
+    The shift's "overtime starts after" minutes are not taken off: every
+    minute after the shift counts there. A decision still wins - rejected or
+    fewer minutes count no more than what was approved - and time nobody
+    scanned out of waits for one. What already made up the same day's lateness
+    (``pairing.make_up_late``) is always in it. ``allowed`` is False for
+    someone whose overtime is disallowed.
+    """
+    made_up, after = paired.made_up_minutes, paired.after_shift_minutes
+    if not allowed:
+        return made_up
+    if decided is not None:
+        if decided and decided >= paired.overtime_minutes:
+            return max(after, made_up + decided)
+        return made_up + decided
+    if not paired.is_closed or paired.open_overtime or paired.check_out_by_rule:
+        return made_up
+    return after
+
+
 def claim_for(record):
     """The overtime a day offers. ``record.sessions`` should be prefetched."""
     sessions = list(record.sessions.all())

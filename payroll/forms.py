@@ -71,11 +71,6 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
             "“Only through penalty rules” deducts nothing until penalty rules are set."
         ),
     )
-    half_day_pay_percent = forms.DecimalField(
-        label="A half day pays (%)",
-        min_value=Decimal("0"), max_value=Decimal("100"), decimal_places=2,
-        help_text="Share of one day's pay. The standard is 50%.",
-    )
     incomplete_day_treatment = forms.ChoiceField(
         label="A day without a check-out is",
         choices=Version.INCOMPLETE_CHOICES,
@@ -102,6 +97,11 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
         min_value=Decimal("0.01"), max_value=Decimal("100"), decimal_places=2,
         help_text="Of a month's pay, all penalty rules together. Leave empty for no limit.",
     )
+    # Hours over the pay period (2026-12-28, payroll/hours.py).
+    balance_hours_weekly = forms.BooleanField(
+        required=False, label="Weekly workers: add up the hours of the whole week")
+    balance_hours_monthly = forms.BooleanField(
+        required=False, label="Monthly staff: add up the hours of the whole month")
     overtime_multiplier = forms.DecimalField(
         label="Overtime pays (× the hourly rate)",
         min_value=Decimal("1"), max_value=Decimal("10"), decimal_places=2,
@@ -115,7 +115,7 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
     minimum_overtime_minutes = forms.IntegerField(
         label="Don't pay overtime shorter than (minutes)", min_value=0, max_value=1440,
         help_text=(
-            "Per day: less than this earns nothing. With blocks, a remainder reaching "
+            "Per day, or for the whole week or month when its hours are added up: less than this earns nothing. With blocks, a remainder reaching "
             "this many minutes earns the next block. With 40 minutes and 1-hour blocks, "
             "50 minutes pays 1 hour; 2 hours 40 minutes pays 3 hours."
         ),
@@ -125,7 +125,8 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
         choices=[(0, "Every minute (no blocks)"), (15, "15 minutes"),
                  (30, "30 minutes"), (60, "1 hour")],
         help_text=(
-            "Applied separately each day, before adding the cycle's hours. Complete blocks "
+            "Applied separately each day, or once to the week's or month's total when its hours "
+            "are added up. Complete blocks "
             "plus a remainder reaching the minimum are paid. If the minimum is 0, only "
             "complete blocks are paid. No blocks pays exact minutes after the daily minimum."
         ),
@@ -184,7 +185,6 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
             "monthly_proration_method": version.monthly_proration_method,
             "monthly_divisor": plain(version.monthly_divisor),
             "absence_deduction_method": version.absence_deduction_method,
-            "half_day_pay_percent": Decimal(str(version.config("half_day_pay_percent"))),
             "incomplete_day_treatment": version.config("incomplete_day_treatment"),
             "daily_paid_days_off": version.config("daily_paid_days_off"),
             "hourly_paid_days_off": version.config("hourly_paid_days_off"),
@@ -195,6 +195,8 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
                 plain(version.maximum_period_deduction_percent)
                 if version.maximum_period_deduction_percent is not None else None
             ),
+            "balance_hours_weekly": version.config("balance_hours_weekly"),
+            "balance_hours_monthly": version.config("balance_hours_monthly"),
             "overtime_multiplier": plain(version.overtime_multiplier),
             "holiday_overtime_multiplier": plain(version.holiday_overtime_multiplier),
             "minimum_overtime_minutes": version.minimum_overtime_minutes,

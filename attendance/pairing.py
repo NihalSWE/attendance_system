@@ -78,6 +78,7 @@ class Day:
     worked_minutes: int = 0
     overtime_minutes: int = 0
     made_up_minutes: int = 0         # time after the shift counted as worked (make_up_late)
+    after_shift_minutes: int = 0     # all of it, before "overtime starts after" (2026-12-28)
     late_minutes: int = 0
     early_out_minutes: int = 0
     is_closed: bool = True
@@ -447,7 +448,7 @@ def _account(day, *, scheduled_start, scheduled_end, break_minutes,
             minutes=int(overtime_after_minutes)
         )
 
-    regular = overtime = 0
+    regular = overtime = after_shift = 0
     for session in day.sessions:
         if session.ended_at is None:
             continue
@@ -462,13 +463,17 @@ def _account(day, *, scheduled_start, scheduled_end, break_minutes,
         if session.needs_review:
             # An unapproved, unclosed overtime claim counts nothing.
             session.regular_minutes = session.overtime_minutes = 0
+        else:
+            after_shift += (_overlap(session.started_at, session.ended_at, scheduled_end, None)
+                            if scheduled_end else 0)
         regular += session.regular_minutes
         overtime += session.overtime_minutes
 
     if scheduled_start is None:
         # No shift to measure against: everything in office is regular time.
         regular = day.in_office_minutes
-        overtime = 0
+        overtime = after_shift = 0
+    day.after_shift_minutes = after_shift
 
     # Only a break taken during the shift can be paid back.
     paid_break = 0

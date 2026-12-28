@@ -754,6 +754,7 @@ def _write_day(*, day, employee, assignments, window, punches, settings,
     info = calendar.day(assignment.branch_id, day)
     day_punches = [p for p in punches if window.contains(p[0])]
     is_closed = window.is_closed(now)
+    by_hand = False
 
     values = {
         "employee_assignment": assignment,
@@ -765,6 +766,7 @@ def _write_day(*, day, employee, assignments, window, punches, settings,
         "worked_minutes": 0, "total_minutes": 0,
         "break_minutes": 0, "outside_minutes": 0, "break_count": 0,
         "calculated_overtime_minutes": 0, "approved_overtime_minutes": 0,
+        "shift_minutes": 0, "after_shift_minutes": 0,
         "late_minutes": 0, "early_out_minutes": 0,
         "check_out_by_rule": False, "is_open": not is_closed,
         "review_status": ReviewStatus.CLEAN, "review_reason": "",
@@ -874,6 +876,7 @@ def _write_day(*, day, employee, assignments, window, punches, settings,
             # A person said what this day was. The scans and minutes stay as
             # measured; the status and what it pays follow the correction.
             values.update(_status_from_fix(status_fix))
+            by_hand = True
         if late_excused is not None and values.get("late_minutes"):
             # Their late arrival was approved: no late minutes, so no late
             # penalty and no Late entry. The scans stay as they were.
@@ -883,14 +886,23 @@ def _write_day(*, day, employee, assignments, window, punches, settings,
     if paired is not None:
         # Overtime's approval rule lives with overtime (payroll, plan step A9):
         # a decision if there is one, otherwise automatic when scanned out.
-        from payroll.overtime import approved_minutes
+        from payroll.overtime import approved_minutes, countable_after_shift
 
         values["approved_overtime_minutes"] = approved_minutes(
             paired, day_off=info.kind in (HOLIDAY, WEEKLY_OFF), decided=overtime,
         )
+        overtime_allowed = True
         if employee.no_overtime_from is not None and day >= employee.no_overtime_from:
             # Overtime is not allowed for them from that day (2026-09-27).
             values["approved_overtime_minutes"] = 0
+            overtime_allowed = False
+        if values["attendance_status"] not in (AttendanceRecord.AttendanceStatus.HOLIDAY,
+                                               AttendanceRecord.AttendanceStatus.WEEKLY_OFF):
+            values["shift_minutes"] = _shift_minutes(
+                values, max(0, values["worked_minutes"] - paired.made_up_minutes),
+                window.shift, by_hand)
+            values["after_shift_minutes"] = countable_after_shift(
+                paired, decided=overtime, allowed=overtime_allowed)
         if overtime is not None and paired.open_overtime:
             # The open overtime session was what needed a look, and it has had one.
             values["review_status"] = ReviewStatus.REVIEWED
@@ -1022,6 +1034,27 @@ def _status_from_fix(fix):
         "review_status": ReviewStatus.REVIEWED,
         "note": f"Marked {label.lower()} by hand: {fix.reason}"[:255],
     }
+
+
+def _shift_minutes(values, worked, shift, by_hand):
+    """The time inside the shift that counts as worked (``shift_minutes``).
+
+    ``worked`` is the worked time less what was made up after the shift. A
+    status somebody set by hand wins over the scans: present is the whole
+    shift, a half day at least half of it, absent nothing. A day the company's rule calls absent for having no check-out
+    counts nothing either.
+    """
+    status, S = values["attendance_status"], AttendanceRecord.AttendanceStatus
+    if not by_hand:
+        return 0 if status == S.ABSENT and values["check_out_by_rule"] else worked
+    expected = shift.scheduled_minutes
+    if not shift.break_is_paid:
+        expected -= shift.default_break_minutes
+    if status == S.PRESENT:
+        return max(worked, expected)
+    if status == S.HALF_DAY:
+        return max(worked, expected // 2)
+    return 0
 
 
 def _pair(day_punches, window, settings, is_closed, now=None):

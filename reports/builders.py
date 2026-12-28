@@ -552,6 +552,7 @@ def overtime(ctx):
             clock(r.scheduled_end_at, ctx.zone) if claim.overtime_from else "Day off",
             clock(r.last_out_at, ctx.zone) if claim.open_from is None else "Not scanned out",
             hm(claim.minutes), hm(row.approved_minutes), hm(paid), labels.get(row.state, row.state)])
+    added_up = any(rules.balance_weekly or rules.balance_monthly for rules in rules_by_month.values())
     return Result(columns=[Column("Date", weight=1.1)] + PERSON + [
         Column("Branch", weight=1.3), Column("Status", weight=1, kind="status"),
         Column("Shift ends", True), Column("Left", True),
@@ -563,7 +564,9 @@ def overtime(ctx):
         note="As on the Overtime page: time after the shift ends, and every minute worked on "
              "a day off. Scanning out approves it automatically; a day nobody scanned out of "
              "waits for a decision. Paid is what salary pays after the company's minimum and "
-             "rounding.",
+             "rounding." + (" Where the salary settings add up the hours of the whole week or month, longer "
+                            "days first make up for late ones: the payslip shows the overtime paid."
+                            if added_up else ""),
         empty="No overtime in this period.")
 
 

@@ -2,6 +2,7 @@
     The side panel of Attendance -> Summary for one person (payroll/summary_views.py):
     1 what the scans say, 2 the number set by hand, 3 why, 4 the history.
 {% endcomment %}
+{% load money %}
 {% with scans=person.scans override=person.override employee=person.employee %}
 <div class="summary__panel-head">
     <div>
@@ -92,6 +93,7 @@
     <h3 class="summary__section-title"><span class="summary__step">4</span> Overtime hours</h3>
     {% with current=person.overtime %}
         <p class="ui-muted">By the scans, under this period's rules: <strong>{{ ot_regular|floatformat:"-2" }} h</strong> overtime{% if ot_day_off %}, <strong>{{ ot_day_off|floatformat:"-2" }} h</strong> on holidays / weekly offs{% endif %}.</p>
+        {% if hours %}<p class="ui-muted">Hours over the {{ hours.period }}: {{ hours.needed|hm }} needed, {{ hours.worked|hm }} worked{% if hours.covered %}, {{ hours.covered|hm }} missed and made up by longer days{% endif %}{% if hours.short %}; <strong>{{ hours.short|hm }} missing</strong>{% endif %}.</p>{% endif %}
         {% if current %}<div class="ui-message ui-message--info">The salary pays <strong>{{ current.hours|floatformat:"-2" }} h</strong> overtime{% if current.day_off_hours %} + <strong>{{ current.day_off_hours|floatformat:"-2" }} h</strong> on days off{% endif %}, set by hand: “{{ current.reason }}”.</div>{% endif %}
         {% if not ot_pays %}
             <p class="ui-muted">Overtime is not paid under this period's salary rules.</p>

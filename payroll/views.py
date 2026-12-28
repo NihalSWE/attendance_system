@@ -1112,7 +1112,7 @@ def rules_summary(rules):
         per_day = Version.MonthlyProration(rules.per_day_method).label
     incomplete = {
         Decimal("1"): "Paid in full until reviewed",
-        Decimal("0.5"): "Paid as a half day",
+        Decimal("0.5"): "Paid half of the day",
         Decimal("0"): "Not paid",
     }[rules.incomplete_pay]
     step = policy.plain(rules.rounding_increment)
@@ -1128,7 +1128,7 @@ def rules_summary(rules):
     return [
         ("One day's pay for absence deductions", per_day),
         ("Absence", Version.AbsenceDeduction(rules.absence_method).label),
-        ("A half day pays", f"{policy.plain(rules.half_day_pay * 100)}% of a day"),
+        ("A half day", "Paid for the hours worked"),
         ("A day without a check-out", incomplete),
         (
             "Paid holidays and weekly offs",
@@ -1145,8 +1145,19 @@ def rules_summary(rules):
             f"At most {policy.plain(rules.max_penalty_percent)}% of a month's pay, all rules together"
             if rules.max_penalty_percent is not None else "No monthly limit",
         ),
+        ("Hours added up", hours_summary(rules)),
         ("Overtime", overtime_summary(rules)),
     ]
+
+
+def hours_summary(rules):
+    """Whose hours are counted over the week or month (payroll/hours.py)."""
+    who = [text for on, text in ((rules.balance_weekly, "weekly workers over the week"),
+                                 (rules.balance_monthly, "monthly staff over the month")) if on]
+    if not who:
+        return "No: overtime and missing hours are each day's own"
+    text = " and ".join(who)
+    return f"{text[0].upper()}{text[1:]}: longer days first make up for late hours, the rest is overtime"
 
 
 def overtime_summary(rules):
@@ -1157,7 +1168,8 @@ def overtime_summary(rules):
         f"work on a day off {policy.plain(rules.day_off_multiplier)}×",
     ]
     if rules.overtime_minimum:
-        parts.append(f"under {rules.overtime_minimum} minutes a day pays none")
+        both = rules.balance_weekly and rules.balance_monthly
+        parts.append(f"under {rules.overtime_minimum} minutes {'in all' if both else 'a day'} pays none")
     if rules.overtime_step:
         parts.append(
             "paid in whole hours" if rules.overtime_step == 60
@@ -1167,6 +1179,8 @@ def overtime_summary(rules):
             parts.append(f"a remainder of {rules.overtime_minimum} minutes earns the next block")
     else:
         parts.append("eligible overtime paid by exact minutes")
+    if rules.balance_weekly or rules.balance_monthly:
+        parts.append(hours_summary(rules))
     return " · ".join(parts)
 
 

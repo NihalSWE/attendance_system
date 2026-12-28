@@ -69,11 +69,11 @@ def _form_input(values):
 # --- salary settings ----------------------------------------------------------------------
 
 RULE_NAMES = ("monthly_proration_method", "monthly_divisor", "absence_deduction_method",
-              "half_day_pay_percent", "incomplete_day_treatment", "daily_paid_days_off",
+              "incomplete_day_treatment", "daily_paid_days_off",
               "hourly_paid_days_off", "money_rounding_increment", "money_rounding_mode",
               "allow_negative_net_pay", "maximum_period_deduction_percent",
               "overtime_multiplier", "holiday_overtime_multiplier", "minimum_overtime_minutes",
-              "overtime_rounding_minutes")
+              "overtime_rounding_minutes", "balance_hours_weekly", "balance_hours_monthly")
 
 
 def _settings_out(request):
@@ -111,13 +111,14 @@ def _settings_out(request):
 
 
 RULES_EXAMPLE = {"monthly_proration_method": "fixed_30", "monthly_divisor": "30.00",
-                 "absence_deduction_method": "day_fraction", "half_day_pay_percent": "50.00",
+                 "absence_deduction_method": "day_fraction",
                  "incomplete_day_treatment": "pay_full", "daily_paid_days_off": True,
                  "hourly_paid_days_off": False, "money_rounding_increment": "1",
                  "money_rounding_mode": "half_up", "allow_negative_net_pay": False,
                  "maximum_period_deduction_percent": None, "overtime_multiplier": "2.00",
                  "holiday_overtime_multiplier": "2.00", "minimum_overtime_minutes": 30,
-                 "overtime_rounding_minutes": 30}
+                 "overtime_rounding_minutes": 30, "balance_hours_weekly": True,
+                 "balance_hours_monthly": False}
 SETTINGS_EXAMPLE = {"currency": "BDT", "pay_day": 7, "rules": RULES_EXAMPLE,
                     "rules_from": "2026-01-01",
                     "summary": [["One day's pay for absence deductions",

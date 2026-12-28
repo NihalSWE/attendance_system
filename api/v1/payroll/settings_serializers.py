@@ -22,9 +22,6 @@ class SalaryRulesSerializer(serializers.Serializer):
                                                help_text="Days, for fixed_30 (standard 30).")
     absence_deduction_method = serializers.CharField(
         help_text="day_fraction, scheduled_minutes (also late and early) or rule_only.")
-    half_day_pay_percent = serializers.DecimalField(max_digits=6, decimal_places=2,
-                                                    coerce_to_string=True,
-                                                    help_text="A half day pays this % of a day.")
     incomplete_day_treatment = serializers.CharField(help_text="A day without check-out: "
                                                                "pay_full, pay_half or unpaid.")
     daily_paid_days_off = serializers.BooleanField(help_text="Daily staff paid for holidays and "
@@ -47,6 +44,11 @@ class SalaryRulesSerializer(serializers.Serializer):
     minimum_overtime_minutes = serializers.IntegerField(help_text="Less a day pays none.")
     overtime_rounding_minutes = serializers.IntegerField(help_text="Paid in blocks of 0, 15, 30 "
                                                                    "or 60 minutes.")
+    balance_hours_weekly = serializers.BooleanField(
+        help_text="Weekly workers: the hours of the whole week are added up; longer days first "
+                  "make up for late hours, only the rest is overtime.")
+    balance_hours_monthly = serializers.BooleanField(
+        help_text="The same for monthly staff, over the salary month.")
 
 
 class RulesVersionSerializer(serializers.Serializer):
@@ -91,8 +93,6 @@ class SalaryRulesInputSerializer(StrictSerializer):
     absence_deduction_method = _optional(serializers.CharField,
                                          help_text="day_fraction, scheduled_minutes or "
                                                    "rule_only.")
-    half_day_pay_percent = _optional(serializers.DecimalField, max_digits=6, decimal_places=2,
-                                     help_text="0-100.")
     incomplete_day_treatment = _optional(serializers.CharField,
                                          help_text="pay_full, pay_half or unpaid.")
     daily_paid_days_off = _optional(serializers.BooleanField, help_text="true or false.")
@@ -109,6 +109,8 @@ class SalaryRulesInputSerializer(StrictSerializer):
                                             decimal_places=2, help_text="1-10.")
     minimum_overtime_minutes = _optional(serializers.IntegerField, help_text="0-1440.")
     overtime_rounding_minutes = _optional(serializers.IntegerField, help_text="0, 15, 30 or 60.")
+    balance_hours_weekly = _optional(serializers.BooleanField, help_text="true or false.")
+    balance_hours_monthly = _optional(serializers.BooleanField, help_text="true or false.")
 
 
 # --- components ---------------------------------------------------------------------------
