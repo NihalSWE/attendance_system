@@ -12,7 +12,6 @@ from django.core.exceptions import ValidationError
 
 from attendance import tests_live
 from attendance.models import AttendanceRecord
-from attendance.pairing import BREAK_AFTER_MINUTES, unpaid_break_taken
 from attendance.services import recalculate
 from common.tenant import use_company
 from scheduling import services as schedule
@@ -25,8 +24,8 @@ Status = AttendanceRecord.AttendanceStatus
 
 
 class FairRulesTestCase(tests_live.LiveTestCase):
-    """09:00-18:00, a 60-minute unpaid break, 10 minutes' grace each way, a
-    full day needs every working minute (480) - the strictest setting."""
+    """09:00-18:00, 10 minutes' grace each way, a
+    full day needs every working minute (540) - the strictest setting."""
 
     def setUp(self):
         super().setUp()
@@ -35,8 +34,8 @@ class FairRulesTestCase(tests_live.LiveTestCase):
                 "code": "STR", "name": "Strict",
                 "start_time": datetime.time(9), "end_time": datetime.time(18),
                 "spans_next_day": False, "grace_in_minutes": 10, "grace_out_minutes": 10,
-                "minimum_full_day_minutes": 480, "minimum_half_day_minutes": 240,
-                "default_break_minutes": 60, "break_is_paid": False,
+                "minimum_full_day_minutes": 540, "minimum_half_day_minutes": 240,
+                "default_break_minutes": 60,
                 "overtime_after_minutes": 0,
             })
         self.settings(company_shift=self.office, punch_pairing_strategy="first_last",
@@ -57,26 +56,26 @@ class GraceTests(FairRulesTestCase):
     def test_arriving_inside_the_grace_is_on_time(self):
         record = self.day((9, 4), (18, 0))
         self.assertEqual(record.late_minutes, 0)
-        self.assertEqual(record.worked_minutes, 480)       # 540 - 60, not 536 - 60
+        self.assertEqual(record.worked_minutes, 540)       # not 536
         self.assertEqual(record.attendance_status, Status.PRESENT)
 
     def test_leaving_inside_the_grace_is_on_time(self):
         record = self.day((9, 0), (17, 52))
         self.assertEqual(record.early_out_minutes, 0)
-        self.assertEqual(record.worked_minutes, 480)
+        self.assertEqual(record.worked_minutes, 540)
         self.assertEqual(record.attendance_status, Status.PRESENT)
 
     def test_beyond_the_grace_the_minutes_are_missing(self):
         record = self.day((9, 15), (18, 0))
         self.assertEqual(record.late_minutes, 5)
-        self.assertEqual(record.worked_minutes, 465)
+        self.assertEqual(record.worked_minutes, 525)
         self.assertEqual(record.attendance_status, Status.PRESENT)
 
     def test_an_old_shift_with_a_huge_grace_credits_an_hour_at_most(self):
         with use_company(self.company):
             Shift.objects.filter(pk=self.office.pk).update(grace_out_minutes=480)
         record = self.day((9, 0), (14, 0))                 # left 4 hours early
-        self.assertEqual(record.worked_minutes, 300)       # 5 hours, no break, no credit
+        self.assertEqual(record.worked_minutes, 300)       # 5 hours, no credit
 
     def test_alternating_pairing_gets_it_too(self):
         self.settings(punch_pairing_strategy="alternating")
@@ -85,25 +84,11 @@ class GraceTests(FairRulesTestCase):
 
 
 class BreakTests(FairRulesTestCase):
-    def test_the_rule(self):
-        self.assertEqual(BREAK_AFTER_MINUTES, 300)
-        self.assertEqual(unpaid_break_taken(240, 60), 0)
-        self.assertEqual(unpaid_break_taken(300, 60), 0)
-        self.assertEqual(unpaid_break_taken(330, 60), 30)
-        self.assertEqual(unpaid_break_taken(540, 60), 60)
-
     def test_a_short_day_keeps_its_hours(self):
         self.assertEqual(self.day((9, 0), (13, 0)).worked_minutes, 240)
 
-    def test_a_day_just_over_five_hours_loses_only_the_excess(self):
-        self.assertEqual(self.day((9, 0), (14, 30)).worked_minutes, 300)
-
-    def test_a_whole_day_loses_the_whole_break(self):
-        self.assertEqual(self.day((9, 0), (18, 0)).worked_minutes, 480)
-
-    def test_a_paid_break_is_never_taken(self):
-        with use_company(self.company):
-            Shift.objects.filter(pk=self.office.pk).update(break_is_paid=True)
+    def test_nothing_is_taken_off_for_lunch(self):
+        """Always paid, for everybody (2026-12-30)."""
         self.assertEqual(self.day((9, 0), (18, 0)).worked_minutes, 540)
 
 

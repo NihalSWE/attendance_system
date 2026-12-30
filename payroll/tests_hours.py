@@ -28,8 +28,9 @@ from scheduling import services as schedule
 
 D = datetime.date
 S = AttendanceRecord.AttendanceStatus
-SHIFT = SimpleNamespace(scheduled_minutes=480, break_is_paid=True, default_break_minutes=0)
-LONG = SimpleNamespace(scheduled_minutes=720, break_is_paid=False, default_break_minutes=60)
+SHIFT = SimpleNamespace(scheduled_minutes=480, default_break_minutes=60)
+LONG = SimpleNamespace(scheduled_minutes=660, default_break_minutes=60)
+TWELVE = SimpleNamespace(scheduled_minutes=720, default_break_minutes=60)
 
 
 def day(inside, after=0, status=None, on=D(2026, 8, 10), shift=SHIFT, approved=None, leave=None, fraction=None):
@@ -128,11 +129,14 @@ class PayTests(SimpleTestCase):
         self.assertNotIn("OVERTIME", lines(self.pay("daily", "800", week, over=None, rules=forty)))
         self.assertNotIn("OVERTIME", lines(self.pay("daily", "800", week[:1], rules=forty)))
 
-    def test_working_through_an_unpaid_break_is_not_overtime(self):
-        # 07-19 with an unpaid hour is 11 paid hours; 12 inside the shift are still 11.
-        result = self.pay("daily", "1100", [day(12, shift=LONG), day(11, shift=LONG), day(10, 1, shift=LONG)])
-        self.assertEqual(lines(result), {"DAYS": (Decimal("3"), Decimal("3300"))})
-        self.assertEqual((result["hours"]["needed"], result["hours"]["worked"]), (33 * 60, 33 * 60))
+    def test_a_twelve_hour_shift_needs_twelve_hours(self):
+        """Time out of office is working time (2026-12-30), so 07-19 is 12 hours
+        and an hour late is an hour missing."""
+        full = self.pay("daily", "1200", [day(12, shift=TWELVE)] * 2)
+        self.assertEqual(lines(full), {"DAYS": (Decimal("2"), Decimal("2400"))})
+        late = self.pay("daily", "1200", [day(12, shift=TWELVE), day(11, shift=TWELVE)])
+        self.assertEqual((late["net"], late["hours"]["needed"], late["hours"]["short"]),
+                         (Decimal("2300"), 24 * 60, 60))
 
     def test_a_part_day_leave_needs_only_the_rest(self):
         half = SimpleNamespace(leave_minutes=240, approved_pay_type="paid", approved_pay_percentage=Decimal("100"))

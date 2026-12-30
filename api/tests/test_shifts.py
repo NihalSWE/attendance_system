@@ -51,6 +51,15 @@ class ShiftTests(ShiftApiTestCase):
         twice = self.api("POST", "/api/v1/shifts", DAY)
         self.assertEqual(twice.status_code, 422)
 
+    def test_an_hour_out_of_office_is_always_paid(self):
+        """2026-12-30: no unpaid choice; left out, the hour is the default."""
+        values = {key: value for key, value in DAY.items() if key != "default_break_minutes"}
+        shift = self.api("POST", "/api/v1/shifts", {**values, "break_is_paid": True})
+        self.assertEqual(shift.status_code, 201, shift.content)
+        self.assertEqual((shift.json()["default_break_minutes"], shift.json()["break_is_paid"]), (60, True))
+        unpaid = self.api("POST", "/api/v1/shifts", {**DAY, "code": "N", "break_is_paid": False})
+        self.assertIn("break_is_paid", self.fields(unpaid))
+
     def test_hr_reads_but_does_not_change(self):
         self.make_shift()
         self.person("hr@example.test", role="hr")

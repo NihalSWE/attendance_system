@@ -202,7 +202,7 @@ class MinuteTests(TestCase):
 
 
 class PaidBreakTests(TestCase):
-    """Shift.default_break_minutes and Shift.break_is_paid."""
+    """Shift.default_break_minutes: time out of office that is paid."""
 
     def test_paid_breaks_are_limited_to_the_scheduled_shift(self):
         cases = (
@@ -222,7 +222,7 @@ class PaidBreakTests(TestCase):
             with self.subTest(scans=scans):
                 day = pairing.build_day(
                     scans, scheduled_start=at(9), scheduled_end=at(18),
-                    break_minutes=120, break_is_paid=True, overtime_after_minutes=60,
+                    break_minutes=120, overtime_after_minutes=60,
                 )
                 self.assertEqual(day.worked_minutes, regular)
                 self.assertEqual(day.outside_minutes, outside)
@@ -234,23 +234,20 @@ class PaidBreakTests(TestCase):
             [at(22), at(1) + tomorrow, at(2) + tomorrow,
              at(7) + tomorrow, at(8) + tomorrow, at(10) + tomorrow],
             scheduled_start=at(22), scheduled_end=at(7) + tomorrow,
-            break_minutes=120, break_is_paid=True,
+            break_minutes=120,
         )
         self.assertEqual(day.worked_minutes, 540)
         self.assertEqual(day.outside_minutes, 120)
         self.assertEqual(day.overtime_minutes, 120)
 
-    def test_an_unpaid_break_is_not_worked_time(self):
-        day = pairing.build_day(
-            [at(9), at(13), at(14), at(18)],
-            break_minutes=60, break_is_paid=False,
-        )
+    def test_with_no_allowance_time_out_is_not_worked_time(self):
+        day = pairing.build_day([at(9), at(13), at(14), at(18)], break_minutes=0)
         self.assertEqual(day.worked_minutes, 480)
 
     def test_a_paid_break_is_credited_back(self):
         day = pairing.build_day(
             [at(9), at(13), at(14), at(18)],
-            break_minutes=60, break_is_paid=True,
+            break_minutes=60,
         )
         self.assertEqual(day.worked_minutes, 540)
 
@@ -258,7 +255,7 @@ class PaidBreakTests(TestCase):
         """Ninety minutes out on a sixty-minute paid break costs thirty."""
         day = pairing.build_day(
             [at(9), at(13), at(14, 30), at(18)],
-            break_minutes=60, break_is_paid=True,
+            break_minutes=60,
         )
         self.assertEqual(day.outside_minutes, 90)
         self.assertEqual(day.in_office_minutes, 450)
@@ -268,12 +265,12 @@ class PaidBreakTests(TestCase):
         """Twenty minutes out on a sixty-minute allowance credits twenty."""
         day = pairing.build_day(
             [at(9), at(13), at(13, 20), at(18)],
-            break_minutes=60, break_is_paid=True,
+            break_minutes=60,
         )
         self.assertEqual(day.worked_minutes, day.in_office_minutes + 20)
 
     def test_a_paid_break_never_credits_a_day_with_no_break(self):
-        day = pairing.build_day([at(9), at(17)], break_minutes=60, break_is_paid=True)
+        day = pairing.build_day([at(9), at(17)], break_minutes=60)
         self.assertEqual(day.worked_minutes, 480)
 
 
@@ -329,7 +326,7 @@ class AfterTheCheckOutTests(TestCase):
         # Ajay's live day, shift 09:00-12:00 with a 5 minute paid break.
         day = pairing.build_day([at(10, 51, 33), at(11, 6, 38), at(12, 0, 39), at(12, 2, 51),
                                  at(12, 4, 8)], scheduled_start=at(9), scheduled_end=at(12),
-                                break_minutes=5, break_is_paid=True, is_closed=False)
+                                break_minutes=5, is_closed=False)
         self.assertEqual((day.break_count, day.outside_minutes), (1, 54))
         self.assertEqual(day.total_minutes, 71)                 # 10:51 -> 12:02
         self.assertEqual(day.in_office_minutes, 17)              # really inside
@@ -340,11 +337,11 @@ class FirstAndLastScanTests(TestCase):
     """The company setting "first scan is the check-in, last scan the
     check-out" (Nihal, 2026-10-03): scans in between do not count, the
     check-out is decided at the shift's end, worked = check-in to check-out in
-    the shift less the unpaid break."""
+    the shift."""
 
-    def day(self, *scans, closed=False, over=True, paid=False):
+    def day(self, *scans, closed=False, over=True):
         return pairing.build_day(list(scans), scheduled_start=at(9), scheduled_end=at(18),
-                                 break_minutes=60, break_is_paid=paid, grace_out_minutes=10,
+                                 break_minutes=60, grace_out_minutes=10,
                                  is_closed=closed, first_last=True, shift_over=over)
 
     def test_a_normal_day(self):
@@ -352,11 +349,8 @@ class FirstAndLastScanTests(TestCase):
         self.assertEqual(labels(day), ["check_in", "ignored", "ignored", "check_out"])
         self.assertEqual((day.last_out_at, day.break_count, day.outside_minutes),
                          (at(18, 5), 0, 0))
-        self.assertEqual(day.worked_minutes, 540 - 60)          # 09:00-18:00 less the break
+        self.assertEqual(day.worked_minutes, 540)          # 09:00-18:00
         self.assertEqual(day.total_minutes, 545)
-
-    def test_a_paid_break_is_not_taken_off(self):
-        self.assertEqual(self.day(at(9), at(18, 5), paid=True).worked_minutes, 540)
 
     def test_a_forgotten_scan_does_not_turn_the_day_around(self):
         # Out for lunch, never scanned back in, scanned on leaving.
@@ -371,7 +365,7 @@ class FirstAndLastScanTests(TestCase):
         day = self.day(at(9), at(15))                          # 18:00 has passed
         self.assertEqual((labels(day), day.last_out_at), (["check_in", "check_out"], at(15)))
         self.assertEqual(day.early_out_minutes, 180)
-        self.assertEqual(day.worked_minutes, 360 - 60)
+        self.assertEqual(day.worked_minutes, 360)
 
     def test_a_later_scan_takes_over_as_the_check_out(self):
         day = self.day(at(9), at(15), at(18, 30))

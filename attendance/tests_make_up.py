@@ -34,7 +34,7 @@ class MakeUpTests(tests_live.LiveTestCase):
                 "start_time": datetime.time(9), "end_time": datetime.time(18),
                 "spans_next_day": False, "grace_in_minutes": 10,
                 "minimum_full_day_minutes": 480, "minimum_half_day_minutes": 240,
-                "default_break_minutes": 60, "break_is_paid": True,
+                "default_break_minutes": 60,
                 "overtime_after_minutes": overtime_after,
             })
         self.settings(company_shift=shift)
@@ -91,22 +91,19 @@ class MakeUpTests(tests_live.LiveTestCase):
         self.assertEqual(record.calculated_overtime_minutes, 0)    # 60 left, 60 to wait
 
     def test_first_and_last_after_a_late_start_takes_no_break(self):
-        self.office.break_is_paid = False
-        self.office.save()
         self.settings(punch_pairing_strategy="first_last")
         record = self.day((13, 0), (22, 0))
         # 300 in the shift: five hours, no lunch break owed; 180 made up.
         self.assertEqual(record.worked_minutes, 480)
         self.assertEqual(record.calculated_overtime_minutes, 60)
 
-    def test_the_evening_fills_up_to_a_full_day_above_the_work(self):
-        # 9-18 with an unpaid hour is 480 of work, but this shift asks 500.
-        self.office.minimum_full_day_minutes = 500
-        self.office.break_is_paid = False
+    def test_the_evening_fills_up_to_a_full_day_of_the_whole_shift(self):
+        # Coming 20 minutes late, on a shift that asks for all its 540.
+        self.office.minimum_full_day_minutes = 540
         self.office.save()
         self.settings(punch_pairing_strategy="first_last")
-        record = self.day((9, 0), (18, 40))     # 540 - 60 = 480 in the shift, 40 after
-        self.assertEqual(record.worked_minutes, 500)
+        record = self.day((9, 20), (18, 40))    # 520 in the shift, 40 after
+        self.assertEqual(record.worked_minutes, 540)
         self.assertEqual(record.attendance_status, Status.PRESENT)
         self.assertEqual(record.calculated_overtime_minutes, 20)
 

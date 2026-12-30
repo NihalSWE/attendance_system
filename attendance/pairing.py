@@ -18,7 +18,7 @@ on an IN takes the shift's scheduled end as its check-out and goes to review.
 **Minutes are measured against the shift, not against the scans.**
 
     regular    in-office time between the scheduled start and the scheduled
-               end, plus the paid part of the break
+               end, plus the paid time out of office
     overtime   in-office time after the scheduled end
     (neither)  time before the scheduled start — arriving early is normal, and
                is not overtime and not paid
@@ -187,7 +187,6 @@ def build_day(
     *,
     window_seconds=0,
     break_minutes=0,
-    break_is_paid=False,
     scheduled_start=None,
     scheduled_end=None,
     grace_in_minutes=0,
@@ -211,7 +210,7 @@ def build_day(
     if first_last:
         return _first_and_last(
             moments, window_seconds=window_seconds, break_minutes=break_minutes,
-            break_is_paid=break_is_paid, scheduled_start=scheduled_start,
+            scheduled_start=scheduled_start,
             scheduled_end=scheduled_end, grace_in_minutes=grace_in_minutes,
             grace_out_minutes=grace_out_minutes,
             overtime_after_minutes=overtime_after_minutes,
@@ -301,7 +300,6 @@ def build_day(
         scheduled_start=scheduled_start,
         scheduled_end=scheduled_end,
         break_minutes=break_minutes,
-        break_is_paid=break_is_paid,
         grace_in_minutes=grace_in_minutes,
         grace_out_minutes=grace_out_minutes,
         overtime_after_minutes=overtime_after_minutes,
@@ -344,21 +342,10 @@ def make_up_late(day, *, scheduled_end, full_day_minutes, overtime_after_minutes
 #: hold more).
 GRACE_CREDIT_LIMIT_MINUTES = 60
 
-#: "First and last scan" takes an unpaid break only from time worked beyond
-#: this: nobody is owed a lunch break in a short day (the Labour Act's break
-#: is due after five or six hours), and the break never takes a day below it.
-BREAK_AFTER_MINUTES = 300
-
-
-def unpaid_break_taken(worked_minutes, break_minutes):
-    """The part of an unpaid break taken off a "first and last scan" day."""
-    return min(int(break_minutes or 0), max(0, worked_minutes - BREAK_AFTER_MINUTES))
-
-
 BETWEEN_NOTE = "Between check-in and check-out: not counted"
 
 
-def _first_and_last(moments, *, window_seconds, break_minutes, break_is_paid,
+def _first_and_last(moments, *, window_seconds, break_minutes,
                     scheduled_start, scheduled_end, grace_in_minutes, grace_out_minutes,
                     overtime_after_minutes, is_closed, shift_over):
     """The company's rule "first scan is the check-in, last scan the
@@ -368,9 +355,7 @@ def _first_and_last(moments, *, window_seconds, break_minutes, break_is_paid,
     a forgotten scan cannot turn the day around. The check-out is decided
     once the shift's end has passed: then the latest scan so far is it, even
     if they left early; a later scan takes over. Before that the day is
-    still running. Worked time is check-in to check-out within the shift,
-    less the shift's break unless the break is paid - and only from time
-    beyond five hours (``unpaid_break_taken``, 2026-10-07).
+    still running. Worked time is check-in to check-out within the shift.
 
     The two scans that count go through the usual rules, so lateness, early
     leaving, overtime and a day closing with no check-out work as always.
@@ -382,7 +367,7 @@ def _first_and_last(moments, *, window_seconds, break_minutes, break_is_paid,
     # A check-out decided at the shift's end is labelled as a closed day
     # would label it; the day itself stays open until it closes.
     day = build_day(
-        ends, window_seconds=0, break_minutes=break_minutes, break_is_paid=break_is_paid,
+        ends, window_seconds=0, break_minutes=break_minutes,
         scheduled_start=scheduled_start, scheduled_end=scheduled_end,
         grace_in_minutes=grace_in_minutes, grace_out_minutes=grace_out_minutes,
         overtime_after_minutes=overtime_after_minutes,
@@ -390,8 +375,6 @@ def _first_and_last(moments, *, window_seconds, break_minutes, break_is_paid,
     )
     day.is_closed = is_closed
     day.dropped = dropped
-    if day.has_check_out and not day.check_out_by_rule and not break_is_paid and break_minutes:
-        day.worked_minutes -= unpaid_break_taken(day.worked_minutes, break_minutes)
     if middle:
         counted = list(day.kept)
         between = [Scan(at=at, punch_event_id=punch_id, direction="ignored", label="ignored",
@@ -432,7 +415,7 @@ def _grace_credit(day, *, scheduled_start, scheduled_end, grace_in_minutes,
 
 
 def _account(day, *, scheduled_start, scheduled_end, break_minutes,
-             break_is_paid, grace_in_minutes, grace_out_minutes=0,
+             grace_in_minutes, grace_out_minutes=0,
              overtime_after_minutes=0):
     """Split in-office time into regular and overtime against the shift.
 
@@ -475,9 +458,10 @@ def _account(day, *, scheduled_start, scheduled_end, break_minutes,
         overtime = after_shift = 0
     day.after_shift_minutes = after_shift
 
-    # Only a break taken during the shift can be paid back.
+    # Time out of office during the shift is working time up to the shift's
+    # allowance, an hour as a rule; only what goes over it is not (2026-12-30).
     paid_break = 0
-    if break_is_paid:
+    if break_minutes:
         shift_break_minutes = sum(
             _overlap(earlier.ended_at, later.started_at, scheduled_start, scheduled_end)
             for earlier, later in zip(day.sessions, day.sessions[1:])

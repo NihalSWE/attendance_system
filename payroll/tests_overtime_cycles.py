@@ -85,7 +85,7 @@ class CycleOverrideTests(OvertimeBase):
     def test_generation_rounds_daily_before_summing(self):
         with use_company(self.company):
             ot = self.slip.lines.get(code="OVERTIME")
-        self.assertEqual((ot.quantity, ot.amount), (Decimal(4), Decimal(500)))
+        self.assertEqual((ot.quantity, ot.amount), (Decimal(4), Decimal(448)))
 
     def test_override_survives_regeneration_and_leaves_attendance_intact(self):
         with use_company(self.company):
@@ -100,7 +100,7 @@ class CycleOverrideTests(OvertimeBase):
             ot = self.slip.lines.get(code="OVERTIME")
             after = list(AttendanceRecord.objects.values_list("pk", "approved_overtime_minutes"))
         self.assertEqual(before, after)
-        self.assertEqual((ot.quantity, ot.amount, ot.is_manual), (Decimal(6), Decimal(750), True))
+        self.assertEqual((ot.quantity, ot.amount, ot.is_manual), (Decimal(6), Decimal(672), True))
         self.assertEqual(self.slip.calculation_snapshot["overtime_override"]["id"], row.pk)
         self.assertEqual(overtime_overrides.changed_since(self.company.pk, self.run), 0)
 
@@ -149,7 +149,7 @@ class CycleOverrideTests(OvertimeBase):
         self.assertContains(home, "Set overtime hours")
         self.assertContains(home, "a remainder of 40 minutes earns the next block")
         url = reverse("payroll:cycle_overtime", args=[self.slip.pk])
-        self.assertContains(self.client.get(url), "125 BDT/hour")
+        self.assertContains(self.client.get(url), "112 BDT/hour")
         response = self.client.post(url, {"hours": "7", "day_off_hours": "0", "reason": "Reviewed"})
         self.assertEqual(response.status_code, 302)
         self.assertContains(self.client.get(reverse("payroll:payroll_home"), {"year": 2026, "month": 8}),

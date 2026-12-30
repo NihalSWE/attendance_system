@@ -19,12 +19,12 @@ def at(hour, minute=0, day=10):
     return datetime.datetime(2026, 8, day, hour, minute, tzinfo=TZ)
 
 
-def shift(start=9, end=18, spans=False, grace=0, break_minutes=0, paid=False):
+def shift(start=9, end=18, spans=False, grace=0, break_minutes=0):
     return SimpleNamespace(
         start_time=datetime.time(start), end_time=datetime.time(end),
         spans_next_day=spans, grace_in_minutes=grace,
         grace_out_minutes=0, overtime_after_minutes=0,
-        default_break_minutes=break_minutes, break_is_paid=paid,
+        default_break_minutes=break_minutes,
     )
 
 
@@ -225,18 +225,17 @@ class PaidBreakTests(TestCase):
         day = pairing.build_day(
             [at(9), at(13), at(14, 30), at(18)], is_closed=True,
             scheduled_start=at(9), scheduled_end=at(18),
-            break_minutes=60, break_is_paid=True,
+            break_minutes=60,
         )
         self.assertEqual(day.outside_minutes, 90)
         self.assertEqual(day.worked_minutes, 450 + 60)
 
-    def test_an_unpaid_break_is_simply_missing_time(self):
+    def test_coming_late_is_not_time_out_of_office(self):
         day = pairing.build_day(
-            [at(9), at(13), at(14), at(18)], is_closed=True,
-            scheduled_start=at(9), scheduled_end=at(18),
-            break_minutes=60, break_is_paid=False,
+            [at(10), at(18)], is_closed=True,
+            scheduled_start=at(9), scheduled_end=at(18), break_minutes=60,
         )
-        self.assertEqual(day.worked_minutes, 480)
+        self.assertEqual((day.worked_minutes, day.late_minutes), (480, 60))
 
 
 class DayWindowTests(TestCase):

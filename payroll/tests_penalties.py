@@ -18,7 +18,7 @@ from payroll.services import calculate_pay, expected_minutes
 from tenants.services import onboard_company
 
 S = AttendanceRecord.AttendanceStatus
-SHIFT = SimpleNamespace(scheduled_minutes=540, break_is_paid=False, default_break_minutes=60)
+SHIFT = SimpleNamespace(scheduled_minutes=480, default_break_minutes=60)
 UTC = datetime.timezone.utc
 
 

@@ -46,7 +46,7 @@ class PayableMinutesTests(SimpleTestCase):
         self.assertEqual(rules(overtime_method="none").payable_overtime(120), 0)
 
 
-SHIFT = SimpleNamespace(scheduled_minutes=540, break_is_paid=False, default_break_minutes=60)
+SHIFT = SimpleNamespace(scheduled_minutes=480, default_break_minutes=60)
 
 
 def day(approved, status="present", on=MONDAY):
@@ -110,7 +110,6 @@ class OvertimeBase(LiveTestCase):
 class DecidingTests(OvertimeBase):
     def test_after_shift_break_does_not_inflate_hourly_salary(self):
         self.shift.default_break_minutes = 120
-        self.shift.break_is_paid = True
         self.shift.overtime_after_minutes = 60
         with use_company(self.company):
             self.shift.save()

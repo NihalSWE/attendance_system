@@ -43,8 +43,9 @@ class Shift(TenantOwned, ActorTracked):
     grace_out_minutes = models.PositiveIntegerField(default=0)
     minimum_full_day_minutes = models.PositiveIntegerField(default=0)
     minimum_half_day_minutes = models.PositiveIntegerField(default=0)
-    default_break_minutes = models.PositiveIntegerField(default=0)
-    break_is_paid = models.BooleanField(default=False)
+    # Time out of office inside the shift that is always paid and counts as
+    # working time: an hour unless the shift says otherwise (2026-12-30).
+    default_break_minutes = models.PositiveIntegerField(default=60)
     overtime_after_minutes = models.PositiveIntegerField(default=0)
 
     effective_from = models.DateField(null=True, blank=True)
@@ -77,10 +78,9 @@ class Shift(TenantOwned, ActorTracked):
 
     @property
     def working_minutes(self):
-        """The most a person can work in this shift: its length, less the
-        break unless the break is paid."""
-        unpaid = 0 if self.break_is_paid else (self.default_break_minutes or 0)
-        return (self.scheduled_minutes or 0) - unpaid
+        """The shift's working time: its whole length. Time out of office
+        up to its allowance is working time too."""
+        return self.scheduled_minutes or 0
 
     @property
     def grace_warning(self):
@@ -110,8 +110,7 @@ class Shift(TenantOwned, ActorTracked):
             return ""
         if full > most:
             return (f"A full day needs {full} minutes, but this shift has {most} minutes "
-                    f"of work at most once its {self.default_break_minutes}-minute unpaid "
-                    f"break is taken off: time after the shift fills the difference "
+                    f"of work at most: time after the shift fills the difference "
                     f"before any of it is overtime. Lower the "
                     f"full day below {most}.")
         return (f"A full day needs all {most} working minutes of this shift: a minute "
@@ -134,15 +133,14 @@ class Shift(TenantOwned, ActorTracked):
             )
         # Only meaningful for a real shift length. A zero or negative length is
         # a start/end problem, reported against those fields and refused by the
-        # scheduled_minutes check constraint, not a break problem.
+        # scheduled_minutes check constraint.
         if (
             self.scheduled_minutes
             and self.scheduled_minutes > 0
-            and self.break_is_paid is False
             and self.default_break_minutes >= self.scheduled_minutes
         ):
             errors["default_break_minutes"] = (
-                "Unpaid break cannot consume the whole scheduled time."
+                "Paid time out of office must be shorter than the shift."
             )
         if errors:
             raise ValidationError(errors)
@@ -178,7 +176,7 @@ class CompanyAttendanceSettings(TenantOwned, ActorTracked):
     )
 
     class PairingStrategy(models.TextChoices):
-        ALTERNATING = "alternating", "Scans alternate in and out - breaks are measured"
+        ALTERNATING = "alternating", "Scans alternate in and out - time out of office is measured"
         FIRST_LAST = "first_last", "First scan is the check-in, last scan the check-out"
 
     # How a day's scans are read (2026-10-03: "first and last" added, for

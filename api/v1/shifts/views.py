@@ -58,7 +58,7 @@ SHIFT_EXAMPLE = {"id": 2, "code": "DAY", "name": "Day shift", "start_time": "09:
                  "end_time": "18:00", "ends_next_day": False, "scheduled_minutes": 540,
                  "grace_in_minutes": 10, "grace_out_minutes": 5,
                  "minimum_full_day_minutes": 420, "minimum_half_day_minutes": 240,
-                 "default_break_minutes": 60, "break_is_paid": False,
+                 "default_break_minutes": 60, "break_is_paid": True,
                  "overtime_after_minutes": 30, "status": "active"}
 SHIFT_PARAM = Param("shift_id", PATH, "integer", "The shift id.", required=True, example=2)
 

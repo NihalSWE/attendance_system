@@ -34,11 +34,15 @@ class ShiftSerializer(serializers.Serializer):
         help_text="Worked minutes needed for a full present day.")
     minimum_half_day_minutes = serializers.IntegerField(
         help_text="Only when came_in_is_half_day is off: worked less than this is absent.")
-    default_break_minutes = serializers.IntegerField(help_text="The break it allows, in minutes.")
-    break_is_paid = serializers.BooleanField(help_text="The break counts as worked time.")
+    default_break_minutes = serializers.IntegerField(help_text="Time out of office, in minutes, that is paid and counts as worked.")
+    break_is_paid = serializers.SerializerMethodField(
+        help_text="Always true: time out of office up to default_break_minutes is paid.")
     overtime_after_minutes = serializers.IntegerField(
         help_text="Minutes after its end before overtime counts.")
     status = serializers.CharField(help_text="active or inactive (never deleted).")
+
+    def get_break_is_paid(self, shift) -> bool:
+        return True
 
 
 class ShiftInputSerializer(StrictSerializer):
@@ -61,11 +65,21 @@ class ShiftInputSerializer(StrictSerializer):
     minimum_half_day_minutes = serializers.IntegerField(
         min_value=0, required=False, help_text="Only when came_in_is_half_day is off: less is absent.")
     default_break_minutes = serializers.IntegerField(
-        min_value=0, required=False, help_text="The break, e.g. 60 (0).")
-    break_is_paid = serializers.BooleanField(required=False,
-                                             help_text="The break counts as worked time.")
+        min_value=0, required=False, help_text="Paid time out of office (60).")
+    break_is_paid = serializers.BooleanField(
+        required=False, help_text="Not needed: always true. false is refused.")
     overtime_after_minutes = serializers.IntegerField(
         min_value=0, required=False, help_text="Minutes after the end before overtime (0).")
+
+    def validate_break_is_paid(self, value):
+        if not value:
+            raise serializers.ValidationError("Time out of office is always paid.")
+        return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        attrs.pop("break_is_paid", None)
+        return attrs
 
 
 # --- settings and overview ------------------------------------------------------------
@@ -79,7 +93,7 @@ class SettingsSerializer(serializers.Serializer):
     missing_punch_policy = serializers.CharField(
         help_text="A day with an IN but no OUT: review_required or auto_absent.")
     punch_pairing_strategy = serializers.CharField(
-        help_text="alternating (every scan counts; out and in is a break) or first_last (the "
+        help_text="alternating (every scan counts; out and in is time out of office) or first_last (the "
                   "first scan is the check-in, the last the check-out).")
     late_made_up_after_shift = serializers.BooleanField(
         help_text="Time after the shift first makes up for coming late; only the rest is "

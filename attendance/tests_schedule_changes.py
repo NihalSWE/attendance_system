@@ -130,19 +130,18 @@ class NoShiftNoticeTests(tests_live.LiveTestCase):
 
 
 class FullDayWarningTests(tests_live.LiveTestCase):
-    def twelve_hours(self, full, *, paid=False):
+    def twelve_hours(self, full):
         return Shift(start_time=datetime.time(7), end_time=datetime.time(19),
                      scheduled_minutes=720, default_break_minutes=60,
-                     break_is_paid=paid, minimum_full_day_minutes=full)
+                     minimum_full_day_minutes=full)
 
     def test_a_full_day_beyond_the_working_minutes(self):
-        warning = self.twelve_hours(720).full_day_warning
-        self.assertIn("660 minutes", warning)
-        self.assertIn("Lower the full day below 660", warning)
+        warning = self.twelve_hours(780).full_day_warning
+        self.assertIn("720 minutes", warning)
+        self.assertIn("Lower the full day below 720", warning)
 
     def test_a_full_day_of_every_minute(self):
-        self.assertIn("a minute late", self.twelve_hours(660).full_day_warning)
-        self.assertIn("a minute late", self.twelve_hours(720, paid=True).full_day_warning)
+        self.assertIn("a minute late", self.twelve_hours(720).full_day_warning)
 
     def test_room_to_spare_says_nothing(self):
         self.assertEqual(self.twelve_hours(600).full_day_warning, "")

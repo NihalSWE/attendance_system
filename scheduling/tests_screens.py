@@ -409,16 +409,19 @@ class CalendarScreenTests(CalendarBase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "cannot start and end at the same time")
 
-    def test_paid_break_shows_only_with_a_break(self):
+    def test_an_hour_out_of_office_is_paid_unless_the_shift_says_otherwise(self):
+        """2026-12-30: no paid or unpaid choice; left blank it is the hour."""
         self.client.force_login(self.admin)
-        page = self.client.get(reverse("scheduling:shift_create")).content.decode()
-        self.assertIn('data-show-when="default_break_minutes:&gt;0"', page)
-
-    def test_paid_tick_without_a_break_is_dropped(self):
-        shift = self._shift(default_break_minutes=0, break_is_paid=True)
-        self.assertFalse(shift.break_is_paid)
-        shift = self._shift(code="LUNCH", default_break_minutes=60, break_is_paid=True)
-        self.assertTrue(shift.break_is_paid)
+        page = self.client.get(reverse("scheduling:shift_create"))
+        self.assertContains(page, "Paid time out of office (minutes)")
+        self.assertNotContains(page, "break is paid")
+        self.assertEqual(page.context["form"]["default_break_minutes"].value(), 60)
+        self.client.post(reverse("scheduling:shift_create"), {
+            "code": "BLANK", "name": "Blank", "start_time": "09:00", "end_time": "18:00",
+            "grace_in_minutes": "0", "minimum_full_day_minutes": "0", "minimum_half_day_minutes": "0",
+        })
+        with use_company(self.company):
+            self.assertEqual(Shift.objects.get(code="BLANK").default_break_minutes, 60)
 
     def test_weekly_off_page_shows_seven_day_buttons_saturday_first(self):
         self.client.force_login(self.admin)

@@ -54,7 +54,6 @@ SHIFT_FIELDS = (
     "minimum_full_day_minutes",
     "minimum_half_day_minutes",
     "default_break_minutes",
-    "break_is_paid",
     "overtime_after_minutes",
 )
 EMPLOYEE_SHIFT_FIELDS = ("employee", "shift", "first_day", "last_day", "reason")
@@ -154,10 +153,6 @@ def _apply_shift_values(shift, values):
         shift.scheduled_minutes = scheduled_minutes_between(
             shift.start_time, shift.end_time, shift.spans_next_day
         )
-    # "The break is paid" is hidden while there is no break; a box left ticked
-    # before the break was cleared must not survive as a stray setting.
-    if not shift.default_break_minutes:
-        shift.break_is_paid = False
     errors = {}
     if shift.scheduled_minutes and shift.minimum_full_day_minutes > shift.scheduled_minutes:
         errors["minimum_full_day_minutes"] = (

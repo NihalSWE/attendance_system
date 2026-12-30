@@ -24,7 +24,7 @@ from payroll.services import calculate_pay
 from tenants.services import onboard_company
 
 S = AttendanceRecord.AttendanceStatus
-SHIFT = SimpleNamespace(scheduled_minutes=540, break_is_paid=False, default_break_minutes=60)
+SHIFT = SimpleNamespace(scheduled_minutes=480, default_break_minutes=60)
 # The rules form always posts its overtime section (A9).
 OVERTIME_POST = {
     "overtime_multiplier": "2", "holiday_overtime_multiplier": "2",

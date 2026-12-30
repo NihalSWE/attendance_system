@@ -336,14 +336,11 @@ def build_day_detail(*, record, company_timezone):
         "total": hours_and_minutes(record.total_minutes),
         "in_office": hours_and_minutes(inside_minutes(record)),
         "worked": hours_and_minutes(record.worked_minutes),
-        "paid_break": getattr(shift, "default_break_minutes", 0)
-        if shift and getattr(shift, "break_is_paid", False) else 0,
-        # "First and last scan": worked is check-in to check-out in the
-        # shift, less the unpaid break.
+        # Time out of office, up to this long, is working time (2026-12-30).
+        "paid_outside": getattr(shift, "default_break_minutes", 0) if shift else 0,
+        # "First and last scan": worked is check-in to check-out in the shift.
         "first_last": any(s["label"] == "Between (not counted)" for s in scans)
         or _first_last(record),
-        "unpaid_break": getattr(shift, "default_break_minutes", 0)
-        if shift and not getattr(shift, "break_is_paid", False) else 0,
         "outside": hours_and_minutes(record.outside_minutes),
         "break_count": record.break_count,
         "shift_name": shift.name if shift else "",

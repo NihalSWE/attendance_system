@@ -97,7 +97,7 @@ class PairedCalculationTests(TestCase):
             )
         self._index = 0
 
-    def _shift_break(self, minutes, paid):
+    def _shift_break(self, minutes):
         """Set the break straight on the shift.
 
         Not through update_shift: the break fields reach the shift form in
@@ -106,7 +106,7 @@ class PairedCalculationTests(TestCase):
         from scheduling.models import Shift
 
         Shift.all_objects.filter(pk=self.shift.pk).update(
-            default_break_minutes=minutes, break_is_paid=paid
+            default_break_minutes=minutes
         )
         self.shift.refresh_from_db()
 
@@ -162,7 +162,7 @@ class PairedCalculationTests(TestCase):
         self.assertEqual(record.outside_minutes, 0)
         self.assertEqual(record.break_count, 0)
 
-    def test_a_lunch_break_is_labelled_and_taken_off_worked_time(self):
+    def test_an_hour_out_of_office_is_labelled_and_is_working_time(self):
         for hour in (9, 13, 14, 18):
             self.punch(hour)
         record = self.run_month()
@@ -179,7 +179,7 @@ class PairedCalculationTests(TestCase):
         )
         self.assertEqual(sessions, 2)
         self.assertEqual(record.total_minutes, 540)
-        self.assertEqual(record.worked_minutes, 480)
+        self.assertEqual(record.worked_minutes, 540)
         self.assertEqual(record.outside_minutes, 60)
         self.assertEqual(record.break_minutes, 60)
         self.assertEqual(record.break_count, 1)
@@ -192,18 +192,18 @@ class PairedCalculationTests(TestCase):
         record = self.run_month()
         with use_company(self.company):
             session_total = sum(s.worked_minutes for s in record.sessions.all())
-        self.assertEqual(session_total, record.worked_minutes)
+        self.assertEqual(session_total + record.outside_minutes, record.worked_minutes)
         self.assertEqual(
             record.total_minutes, session_total + record.outside_minutes
         )
 
-    def test_a_paid_break_is_credited_on_the_stored_record(self):
-        self._shift_break(60, paid=True)
-        for hour in (9, 13, 14, 18):
-            self.punch(hour)
+    def test_only_the_time_beyond_the_allowance_is_not_paid(self):
+        self._shift_break(60)
+        for hour, minute in ((9, 0), (13, 0), (14, 30), (18, 0)):
+            self.punch(hour, minute)
         record = self.run_month()
-        self.assertEqual(record.outside_minutes, 60)
-        self.assertEqual(record.worked_minutes, 540)
+        self.assertEqual(record.outside_minutes, 90)
+        self.assertEqual(record.worked_minutes, 510)
 
     def test_a_repeat_scan_is_stored_as_ignored_not_dropped(self):
         """The evidence stays visible; it just does not count. (Under 5
@@ -261,7 +261,7 @@ class PairedCalculationTests(TestCase):
         self.assertEqual(record.review_reason, "check-out by rule, no scan")
         self.assertEqual(record.punch_status, "missing_out")
         # Closed at 18:00 local, so the second session ran 14:00 -> 18:00.
-        self.assertEqual(record.worked_minutes, 480)
+        self.assertEqual(record.worked_minutes, 540)
         self.assertEqual(record.break_count, 1)
         self.assertIsNotNone(record.last_out_at)
 

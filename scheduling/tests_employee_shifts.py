@@ -205,19 +205,19 @@ class ShiftFormTests(CalendarBase):
             "code": "day", "name": "Day", "start_time": "09:00", "end_time": "18:00",
             "grace_in_minutes": "10", "grace_out_minutes": "5",
             "minimum_full_day_minutes": "480", "minimum_half_day_minutes": "240",
-            "default_break_minutes": "60", "break_is_paid": "on",
+            "default_break_minutes": "45",
             "overtime_after_minutes": "30",
         })
         self.assertRedirects(response, reverse("scheduling:schedule_overview"))
         with use_company(self.company):
             shift = Shift.objects.get()
         self.assertEqual(
-            (shift.grace_out_minutes, shift.default_break_minutes, shift.break_is_paid,
+            (shift.grace_out_minutes, shift.default_break_minutes,
              shift.overtime_after_minutes),
-            (5, 60, True, 30),
+            (5, 45, 30),
         )
 
-    def test_an_unpaid_break_as_long_as_the_shift_is_refused(self):
+    def test_paid_time_out_as_long_as_the_shift_is_refused(self):
         self.client.force_login(self.admin)
         response = self.client.post(reverse("scheduling:shift_create"), {
             "code": "x", "name": "X", "start_time": "09:00", "end_time": "10:00",
@@ -226,7 +226,7 @@ class ShiftFormTests(CalendarBase):
             "default_break_minutes": "60", "overtime_after_minutes": "0",
         })
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Unpaid break cannot consume the whole scheduled time.")
+        self.assertContains(response, "Paid time out of office must be shorter than the shift.")
 
     def test_every_time_box_carries_the_time_picker(self):
         """Every HH:MM box in every project form gets the project time picker."""

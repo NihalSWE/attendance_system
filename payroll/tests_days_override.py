@@ -18,7 +18,7 @@ from payroll.services import attendance_changed_since, calculate_pay, generate_p
 from payroll.tests_overtime import OvertimeBase
 
 D = datetime.date
-SHIFT = SimpleNamespace(scheduled_minutes=540, break_is_paid=False, default_break_minutes=60)
+SHIFT = SimpleNamespace(scheduled_minutes=480, default_break_minutes=60)
 
 
 def day(on, status, worked=480, late=0, leave=None):
