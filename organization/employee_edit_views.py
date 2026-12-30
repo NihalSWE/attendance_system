@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from base_template.templatetags.money import typed_number
 from common.choices import ActiveStatus
 from common.forms import apply_service_errors
 from common.tenant import use_company
@@ -86,13 +87,14 @@ def _bonus_from(company_id, own, assignment):
     """Where this person's attendance bonus comes from, in words."""
     from payroll import attendance_bonus
     from payroll.policy import plain, rules_for
+    from payroll.rounding import shown
 
     if own is not None:
         return "their own"
     department = attendance_bonus.rates(company_id)[1].get(assignment.department_id if assignment else None)
     if department is not None:
         return (f"the department's: {plain(department.percent)}%" if department.percent is not None
-                else f"the department's: {department.amount:,.2f} flat")
+                else f"the department's: {shown(department.amount)} flat")
     rules = rules_for(company_id, timezone.localdate().replace(day=1))
     if rules.bonus_percent is not None:
         return f"the company's: {plain(rules.bonus_percent)}%"
@@ -153,7 +155,7 @@ def edit_sections(request, company_id, pk, *, back):
             company=company,
             initial={
                 "pay_basis": compensation.pay_basis if compensation else "monthly",
-                "base_rate": compensation.base_rate if compensation else None,
+                "base_rate": typed_number(compensation.base_rate) if compensation else None,
                 "salary_from": (
                     _local_date(compensation.effective_from, company) if compensation
                     else _local_date(placed.effective_from, company) if placed else today

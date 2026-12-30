@@ -47,7 +47,7 @@ from payroll.models import (
     PayrollRecord,
     PayrollRun,
 )
-from payroll.rounding import deducted, earned
+from payroll.rounding import deducted, earned, shown
 
 Status = LfaClaim.Status
 Method = LfaSettings.AmountMethod
@@ -192,7 +192,7 @@ def amount_for(settings, employee, on, cycle):
             monthly = compensation.base_rate + (allowances(employee, on, compensation.base_rate)
                                                 if gross else 0)
             amount = monthly * settings.months
-            how = f"{months} of {'gross' if gross else 'basic'} salary ({_money(monthly)})"
+            how = f"{months} of {'gross' if gross else 'basic'} salary ({shown(earned(monthly))})"
     if amount is not None and settings.prorate_first_cycle and employee.joining_date \
             and employee.joining_date > cycle[0]:
         months = service_months(employee, cycle[1] + datetime.timedelta(days=1))

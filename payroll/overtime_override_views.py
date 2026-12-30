@@ -18,6 +18,7 @@ from organization.views import _company_or_redirect
 from payroll import overtime_overrides, periods, refresh
 from payroll.models import PayrollRun
 from payroll.policy import rules_for
+from base_template.templatetags.money import whole_hours
 from payroll.services import _overtime_lines, period_records
 from payroll.views import overtime_summary
 
@@ -58,8 +59,8 @@ def cycle_overtime(request, pk):
                                SimpleNamespace(hours=Decimal(1), day_off_hours=Decimal(1))) if rate_days else ([], [])
     quantities = {line[1]: line[3] for line in automatic}
     form = CycleOvertimeForm(request.POST if request.method == "POST" else None, initial={
-        "hours": current.hours if current else quantities.get("OVERTIME", 0),
-        "day_off_hours": current.day_off_hours if current else quantities.get("DAY_OFF_WORK", 0),
+        "hours": current.hours if current else whole_hours(quantities.get("OVERTIME", 0)),
+        "day_off_hours": current.day_off_hours if current else whole_hours(quantities.get("DAY_OFF_WORK", 0)),
         "reason": "",
     })
     if request.method == "POST":

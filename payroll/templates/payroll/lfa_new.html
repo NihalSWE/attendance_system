@@ -37,7 +37,7 @@
                 <div class="card__body stack">
                     {% if found.ok %}
                         <div class="alert alert--success">
-                            {{ employee.full_name }} can claim it{% if found.amount %}: {{ found.amount|money }} {{ found.currency }}{% endif %} <span class="t-faint">({{ found.how }})</span> for {{ found.cycle.0|date:"j M Y" }} – {{ found.cycle.1|date:"j M Y" }}.
+                            {{ employee.full_name }} can claim it{% if found.amount %}: {{ found.amount|taka }} {{ found.currency }}{% endif %} <span class="t-faint">({{ found.how }})</span> for {{ found.cycle.0|date:"j M Y" }} – {{ found.cycle.1|date:"j M Y" }}.
                         </div>
                         <form method="post" class="stack" enctype="multipart/form-data" novalidate>
                             {% csrf_token %}

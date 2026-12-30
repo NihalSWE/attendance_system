@@ -40,6 +40,7 @@ from django.db.models import Max
 
 from common.pdf_design import logo_picture
 from common.tenant import use_company
+from payroll.rounding import clock, deducted, earned
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -236,10 +237,21 @@ def _hourly_rates(company_id, run, records):
     return rates
 
 
-def _whole(value):
-    """A Decimal shown as a whole number when it is one: 1,410 not 1,410.00."""
-    value = Decimal(value or 0).quantize(CENT)
+def _up(value):
+    """Pay and rates on the sheet: whole taka, up (2026-12-30)."""
+    return int(earned(value or 0))
+
+
+def _days(value):
+    """Days: 5, or 4.5 where half a day was on leave."""
+    value = Decimal(value or 0).normalize()
     return int(value) if value == value.to_integral_value() else value
+
+
+def _hours(value):
+    """Hours as hours and minutes, ``0:31``; 0 for none."""
+    text = clock(value)
+    return 0 if text == "0:00" else text
 
 
 def _attended(company_id, run, records):
@@ -254,7 +266,7 @@ def _attended(company_id, run, records):
     attended = {}
     for day in days:
         late, worked = attended.get(day.employee_id, (0, 0))
-        attended[day.employee_id] = (late + bool(day.late_minutes), worked + day.worked_minutes)
+        attended[day.employee_id] = (late + counted.was_late(day), worked + day.worked_minutes)
     return attended
 
 
@@ -288,7 +300,7 @@ def build(company_id, run, by_department, pad, year, month):
 
     sheets = []
     for group in by_department:
-        rows, bases = [], set()
+        rows, bases, overtime = [], set(), ZERO
         for number, record in enumerate(sorted(group["records"], key=_code_order), start=1):
             snapshot = record.calculation_snapshot or {}
             basis = snapshot.get("pay_basis", "")
@@ -300,7 +312,7 @@ def build(company_id, run, by_department, pad, year, month):
             leave = counts.get("paid_leave", 0) + counts.get("unpaid_leave", 0)
             absent = counts.get("absent", 0)
             # A short day is paid by the hour on a line of its own, and is a day worked.
-            paid_days = (_whole(sum((l.quantity for l in own if l.code in PAID_DAY_CODES), ZERO)
+            paid_days = (_days(sum((l.quantity for l in own if l.code in PAID_DAY_CODES), ZERO)
                                 + counts.get("short_days", 0)) if basis == "daily" else "")
             ot_lines = [l for l in own if l.code in OVERTIME_CODES]
             ot_hours = sum((l.quantity for l in ot_lines), ZERO)
@@ -321,12 +333,14 @@ def build(company_id, run, by_department, pad, year, month):
                               titles.get(record.employee_assignment_at_period_end_id) or ""),
                 "working_days": present + absent + leave, "present": present, "absent": absent, "leave": leave,
                 "late": late, "paid_days": paid_days, "worked": f"{minutes // 60}:{minutes % 60:02d}",
-                "rate": _whole(snapshot.get("base_rate") or 0), "wage": _whole(gross - ot_amount),
-                "ot_hours": _whole(ot_hours), "ot_rate": _whole(ot_rate), "ot_amount": _whole(ot_amount),
-                "gross": _whole(gross), "deductions": _whole(record.total_deductions),
-                "net": _whole(record.net_pay), "remarks": "", "signature": ""})
-        totals = {column.key: _whole(sum((Decimal(row[column.key] or 0) for row in rows), ZERO))
-                  for column in COLUMNS if column.total}
+                "rate": _up(snapshot.get("base_rate")), "wage": _up(gross) - _up(ot_amount),
+                "ot_hours": _hours(ot_hours), "ot_rate": _up(ot_rate), "ot_amount": _up(ot_amount),
+                "gross": _up(gross), "deductions": int(deducted(record.total_deductions)),
+                "net": _up(record.net_pay), "remarks": "", "signature": ""})
+            overtime += ot_hours
+        totals = {column.key: _days(sum((Decimal(row[column.key] or 0) for row in rows), ZERO))
+                  for column in COLUMNS if column.total and column.key != "ot_hours"}
+        totals["ot_hours"] = _hours(overtime)
         sheets.append(Sheet(
             department=group["name"], branch=group["branch"],
             code=code_for(company_id, run.payroll_period, run.pay_group, group["id"], pad.code_prefix, year, month),
@@ -356,12 +370,12 @@ def amount_in_words(amount):
 
 
 def _shown(value):
-    """How a cell prints: 1,410 / 42.73 / 2.5 / text as it is."""
+    """How a cell prints: 1,410 / 4.5 (days) / text as it is."""
     if isinstance(value, str):
         return value
     if isinstance(value, int):
         return f"{value:,}"
-    return f"{value:,.2f}"
+    return f"{value:,}"
 
 
 def headers(sheet):
@@ -581,7 +595,7 @@ def xlsx(pad, sheets, period):
                 if column.key == "net":
                     cell.font = Font(bold=True)
                 if not isinstance(value, str) and column.key != "sl":
-                    cell.number_format = "#,##0" if isinstance(value, int) else "#,##0.00"
+                    cell.number_format = "#,##0" if isinstance(value, int) else "#,##0.0#"
             ws.row_dimensions[row].height = 24
         row += 1
         first_total = next((i for i, column in enumerate(columns) if column.total), len(columns))
@@ -593,7 +607,7 @@ def xlsx(pad, sheets, period):
             if column.total:
                 cell.value = sheet.totals[column.key]
                 cell.alignment = Alignment(horizontal=across[column.align])
-                cell.number_format = "#,##0" if isinstance(cell.value, int) else "#,##0.00"
+                cell.number_format = "#,##0" if isinstance(cell.value, int) else "#,##0.0#"
             if index == 1 or column.total:
                 cell.font = Font(bold=True)
         row += 2

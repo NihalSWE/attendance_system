@@ -39,9 +39,9 @@
                 <dt>Claimed</dt>
                 <dd>{{ claim.created_at|date:"j M Y" }}{% if claim.submitted_by and claim.submitted_by_id != claim.employee.user_id %} <span class="t-faint">· entered by {{ claim.submitted_by.email }}</span>{% endif %}</dd>
                 <dt>Amount by the rules</dt>
-                <dd>{% if claim.calculated_amount %}{{ claim.calculated_amount|money }} {{ claim.currency }}{% else %}The approver decides{% endif %} <span class="t-faint">· {{ claim.settings_snapshot.how }}</span></dd>
+                <dd>{% if claim.calculated_amount %}{{ claim.calculated_amount|taka }} {{ claim.currency }}{% else %}The approver decides{% endif %} <span class="t-faint">· {{ claim.settings_snapshot.how }}</span></dd>
                 <dt>Approved</dt>
-                <dd>{% if claim.approved_amount %}{{ claim.approved_amount|money }} {{ claim.currency }}{% else %}—{% endif %}</dd>
+                <dd>{% if claim.approved_amount %}{{ claim.approved_amount|taka }} {{ claim.currency }}{% else %}—{% endif %}</dd>
                 <dt>Paid</dt>
                 <dd>
                     {% if claim.status == "paid" %}{{ claim.paid_on|date:"j M Y" }}{% if claim.payment_reference %} · {{ claim.payment_reference }}{% endif %}

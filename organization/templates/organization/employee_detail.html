@@ -455,7 +455,7 @@
                         <dt>Now</dt>
                         <dd>
                             {% if compensation %}
-                                {{ compensation.base_rate|money }} {{ compensation.currency }}, {{ compensation.get_pay_basis_display|lower }}
+                                {{ compensation.base_rate|typed }} {{ compensation.currency }}, {{ compensation.get_pay_basis_display|lower }}
                                 {% if edit.salary_since %}<span class="t-faint">· since {{ edit.salary_since|date:"j M Y" }}</span>{% endif %}
                             {% else %}
                                 None set. They are left out when a month's salary is generated.
@@ -483,7 +483,7 @@
                                                 {% if row.reason %}<div class="t-faint">{{ row.reason }}</div>{% endif %}
                                             </td>
                                             <td class="numeric">
-                                                {% if row.percent is not None %}{{ row.percent|floatformat:"-3" }}% of basic{% else %}{{ row.amount|money }}{% endif %}
+                                                {% if row.percent is not None %}{{ row.percent|floatformat:"-3" }}% of basic{% else %}{{ row.amount|typed }}{% endif %}
                                             </td>
                                             <td class="numeric">{{ row.effective_from|date:"d M Y" }}</td>
                                             <td class="numeric">{% if row.effective_to %}{{ row.effective_to|date:"d M Y" }}{% else %}Until ended{% endif %}</td>
@@ -658,7 +658,7 @@
                                             {% if s.is_current %}<span class="badge badge--success">Now</span>{% else %}{{ s.last_day|date:"j M Y" }}{% endif %}
                                         </td>
                                         <td>{{ s.row.get_pay_basis_display }}</td>
-                                        <td class="numeric">{{ s.row.base_rate|money }} <span class="t-faint">{{ s.row.currency }}</span></td>
+                                        <td class="numeric">{{ s.row.base_rate|typed }} <span class="t-faint">{{ s.row.currency }}</span></td>
                                         <td class="t-muted emp-note">{{ s.row.reason|default:"—" }}</td>
                                     </tr>
                                 {% endfor %}

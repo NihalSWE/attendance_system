@@ -19,7 +19,7 @@
         <div><span>Present</span><strong>{{ scans.present }}</strong></div>
         <div class="{% if scans.incomplete %}is-warn{% endif %}"><span>No check-out</span><strong>{{ scans.incomplete }}</strong></div>
         <div><span>Absent</span><strong>{{ scans.absent }}</strong></div>
-        <div><span>{% if hourly %}Hours{% else %}Leave{% endif %}</span><strong>{% if hourly %}{{ scans.hours }}{% else %}{{ scans.leave }}{% endif %}</strong></div>
+        <div><span>{% if hourly %}Hours{% else %}Leave{% endif %}</span><strong>{% if hourly %}{{ scans.hours|clock }}{% else %}{{ scans.leave }}{% endif %}</strong></div>
     </div>
 </section>
 
@@ -90,9 +90,9 @@
 <section class="summary__section" id="summary-overtime">
     <h3 class="summary__section-title"><span class="summary__step">4</span> Overtime hours</h3>
     {% with current=person.overtime %}
-        <p class="ui-muted">By the scans, under this period's rules: <strong>{{ ot_regular|floatformat:"-2" }} h</strong> overtime{% if ot_day_off %}, <strong>{{ ot_day_off|floatformat:"-2" }} h</strong> on holidays / weekly offs{% endif %}.</p>
+        <p class="ui-muted">By the scans, under this period's rules: <strong>{{ ot_regular|hours_text }}</strong> overtime{% if ot_day_off %}, <strong>{{ ot_day_off|hours_text }}</strong> on holidays / weekly offs{% endif %}.</p>
         {% if hours %}<p class="ui-muted">Hours over the {{ hours.period }}: {{ hours.needed|hm }} needed, {{ hours.worked|hm }} worked{% if hours.covered %}, {{ hours.covered|hm }} missed and made up by longer days{% endif %}{% if hours.short %}; <strong>{{ hours.short|hm }} missing</strong>{% endif %}.</p>{% endif %}
-        {% if current %}<div class="ui-message ui-message--info">The salary pays <strong>{{ current.hours|floatformat:"-2" }} h</strong> overtime{% if current.day_off_hours %} + <strong>{{ current.day_off_hours|floatformat:"-2" }} h</strong> on days off{% endif %}, set by hand: “{{ current.reason }}”.</div>{% endif %}
+        {% if current %}<div class="ui-message ui-message--info">The salary pays <strong>{{ current.hours|hours_text }}</strong> overtime{% if current.day_off_hours %} + <strong>{{ current.day_off_hours|hours_text }}</strong> on days off{% endif %}, set by hand: “{{ current.reason }}”.</div>{% endif %}
         {% if not ot_pays %}
             <p class="ui-muted">Overtime is not paid under this period's salary rules.</p>
         {% elif locked %}
@@ -106,11 +106,11 @@
                 <div class="grid grid--2">
                     <div class="field">
                         <label class="field__label" for="sum-ot-hours">Overtime hours <span class="field__req">*</span></label>
-                        <input class="input" id="sum-ot-hours" name="ot_hours" type="number" min="0" step="{{ ot_step_hours }}" inputmode="decimal" value="{% if current %}{{ current.hours|floatformat:'-2' }}{% else %}{{ ot_regular|floatformat:'-2' }}{% endif %}">
+                        <input class="input" id="sum-ot-hours" name="ot_hours" type="number" min="0" step="{{ ot_step_hours }}" inputmode="decimal" value="{% if current %}{{ current.hours|floatformat:'-2' }}{% else %}{{ ot_regular|whole_hours }}{% endif %}" placeholder="{{ ot_regular|hours_text }} by the scans">
                     </div>
                     <div class="field">
                         <label class="field__label" for="sum-ot-dayoff">Holiday / weekly-off hours</label>
-                        <input class="input" id="sum-ot-dayoff" name="ot_day_off_hours" type="number" min="0" step="{{ ot_step_hours }}" inputmode="decimal" value="{% if current %}{{ current.day_off_hours|floatformat:'-2' }}{% else %}{{ ot_day_off|floatformat:'-2' }}{% endif %}">
+                        <input class="input" id="sum-ot-dayoff" name="ot_day_off_hours" type="number" min="0" step="{{ ot_step_hours }}" inputmode="decimal" value="{% if current %}{{ current.day_off_hours|floatformat:'-2' }}{% else %}{{ ot_day_off|whole_hours }}{% endif %}" placeholder="{{ ot_day_off|hours_text }} by the scans">
                     </div>
                 </div>
                 <span class="field__help">Payable hours for the whole {% if pay_group %}week{% else %}month{% endif %}{% if ot_step %}, in {{ ot_step }}-minute blocks{% endif %}. They replace the scans' overtime in the salary; 0 pays none.</span>
@@ -130,7 +130,7 @@
             <ol class="summary__history">
                 {% for row in ot_history %}
                     <li class="summary__history-item is-{{ row.status }}">
-                        <p><strong>{{ row.hours|floatformat:"-2" }} h overtime{% if row.day_off_hours %} + {{ row.day_off_hours|floatformat:"-2" }} h on days off{% endif %}</strong> <span class="ui-chip{% if row.status == 'active' %} ui-chip--info{% endif %}">{{ row.get_status_display }}</span></p>
+                        <p><strong>{{ row.hours|hours_text }} overtime{% if row.day_off_hours %} + {{ row.day_off_hours|hours_text }} on days off{% endif %}</strong> <span class="ui-chip{% if row.status == 'active' %} ui-chip--info{% endif %}">{{ row.get_status_display }}</span></p>
                         <p class="ui-muted">{{ row.created_at|date:"d M Y, H:i" }} · {{ row.created_by.get_full_name|default:row.created_by.email }} · “{{ row.reason }}”</p>
                     </li>
                 {% endfor %}

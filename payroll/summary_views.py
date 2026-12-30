@@ -32,6 +32,7 @@ from organization.models import Branch, Department
 from organization.views import _company_or_redirect
 from payroll import late_placed, overrides, overtime_overrides, periods, refresh
 from payroll.models import PayrollRun
+from payroll.rounding import clock
 from payroll.services import period_records
 from payroll.views import _pay_choice
 
@@ -190,7 +191,7 @@ def attendance_summary(request):
             code, Sortable(person.full_name, person.full_name.lower()), p["placement"].department.name,
             scans["working"], Sortable(str(shown["present"]), shown["present"]),
             shown["incomplete"], shown["absent"], scans["leave"],
-            Sortable(f"{shown['hours']:.2f}", shown["hours"]),
+            Sortable(clock(shown["hours"]), shown["hours"]),
             "By hand" if p["override"] else "Scans", "",
             person.pk, scans, p["override"], p["basis"], person.public_id, person.full_name, code,
             p["overtime"],

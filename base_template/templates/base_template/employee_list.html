@@ -385,7 +385,7 @@
                                 {% if show_rate_column %}
                                     <td class="numeric">
                                         {% if r.c and r.show_rate %}
-                                            {{ r.c.base_rate|money }}
+                                            {{ r.c.base_rate|typed }}
                                             <span class="t-faint">
                                                 {{ r.c.currency }}
                                             </span>

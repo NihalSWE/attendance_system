@@ -189,7 +189,7 @@ class SettingsTests(BonusCase):
         self.client.post(url, {"section": "bonus_department", "department": department.pk, "bonus_amount": "800"})
         self.assertEqual(attendance_bonus.rates(self.company.pk)[1][department.pk].amount, Decimal("800"))
         page = self.client.get(reverse("organization:employee_edit", args=[self.employee.pk]))
-        self.assertContains(page, "the department&#x27;s: 800.00 flat")
+        self.assertContains(page, "the department&#x27;s: 800 flat")
         self.client.post(reverse("organization:employee_edit", args=[self.employee.pk]),
                          {"section": "attendance_bonus", "bonus_percent": "7"})
         self.assertEqual(attendance_bonus.rates(self.company.pk)[0][self.employee.pk].percent, Decimal("7"))

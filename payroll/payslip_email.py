@@ -26,6 +26,7 @@ from organization import mail_settings as mail
 from organization.services import require_company_membership
 from payroll.models import PayrollRun
 from payroll.payslip_export import build_payslip_pdf
+from payroll.rounding import earned, shown
 
 
 def mail_is_configured(company_id):
@@ -56,7 +57,7 @@ def default_body(context, company):
     return (
         f"Dear {record.employee.full_name},\n\n"
         f"Your payslip for {context['period'].name} is attached.\n\n"
-        f"Net pay: {record.net_pay:,.2f} {record.currency or company.currency}\n\n"
+        f"Net pay: {shown(earned(record.net_pay))} {record.currency or company.currency}\n\n"
         "You can also see it under My payslips when you sign in.\n\n"
         f"{company.name}"
     )

@@ -60,7 +60,7 @@ from payroll.models import (
 from payroll import attendance_bonus, hours as period_hours, overrides, overtime_overrides, paygroups, periods
 from payroll.penalties import PayValue, assess, rules_in_force
 from payroll.policy import STANDARD_RULES, plain, rules_for
-from payroll.rounding import deducted, earned
+from payroll.rounding import deducted, earned, shown
 
 CENT = Decimal("0.01")
 ONE = Decimal("1")
@@ -363,7 +363,7 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
     """Earning lines for approved overtime, and the per-day evidence.
 
     Each day's approved minutes pass the minimum and rounding, then pay
-    hours × hourly rate × multiplier: the day-off multiplier on a holiday or
+    hours × hourly rate × multiplier (up to the whole taka, 2026-12-30): the day-off multiplier on a holiday or
     weekly off, the overtime one otherwise. The hourly rate is the employee's
     own for hourly staff; a day's pay ÷ the shift's hours for daily and
     monthly staff (a monthly day is worked out as the absence deduction is).
@@ -397,7 +397,7 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
             category = [r for r in eligible if (r.attendance_status in (Status.HOLIDAY, Status.WEEKLY_OFF)) == day_off]
             reference = max(category or eligible, key=lambda r: r.work_date)
             hourly = hourly_rate(reference)
-            paid_rate = hourly * multiplier
+            paid_rate = earned(hourly * multiplier)      # an hour of overtime pays whole taka
             amount = earned(hours * paid_rate)
             lines.append(("earning", code, f"{label} (cycle hours set by hand, {plain(multiplier)}× the hourly rate)",
                           hours, paid_rate, amount))
@@ -418,7 +418,7 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
         hourly = hourly_rate(record)
         day_off = record.attendance_status in (Status.HOLIDAY, Status.WEEKLY_OFF)
         multiplier = rules.day_off_multiplier if day_off else rules.overtime_multiplier
-        amount = hourly * multiplier * Decimal(paid) / Decimal("60")
+        amount = earned(hourly * multiplier) * Decimal(paid) / Decimal("60")
         group = groups.setdefault(day_off, {"days": 0, "minutes": 0, "amount": Decimal("0")})
         group["days"] += 1
         group["minutes"] += paid
@@ -436,7 +436,7 @@ def _overtime_lines(pay_basis, rate, rules, records, days_in_month, overtime_ove
     if hours is not None:
         paid = rules.payable_overtime(hours.overtime)
         if paid:
-            paid_rate = hours.overtime_rate * rules.overtime_multiplier
+            paid_rate = earned(hours.overtime_rate * rules.overtime_multiplier)
             amount = _hours(paid) * paid_rate
             lines.append((
                 "earning", "OVERTIME",
@@ -524,7 +524,7 @@ def calculate_pay(pay_basis, rate, records, rules=None, days_in_month=30,
                 segment_rate = Decimal(segment_rate)
                 lines.append((
                     "earning", "BASIC",
-                    f"Basic salary {segment_rate:,.2f} ({segment_first:%d %b}–{segment_last:%d %b}, "
+                    f"Basic salary {shown(segment_rate)} ({segment_first:%d %b}–{segment_last:%d %b}, "
                     f"{days} of {days_in_month} days)",
                     share, segment_rate, earned(segment_rate * share),
                 ))
