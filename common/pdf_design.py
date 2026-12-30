@@ -48,19 +48,42 @@ def style(name, size, bold=False, align=0, ink=INK, leading=1.3):
                           alignment=align, textColor=color(ink), shaping=1)
 
 
-def logo(path, height, width):
-    """The logo as a flowable no larger than this, or None when it cannot be read."""
-    from reportlab.lib.utils import ImageReader
-    from reportlab.platypus import Image
+def logo_picture(path):
+    """The logo file as a PNG in memory, or None when there is none that can be drawn.
+
+    Read whole first: a missing, damaged or half-uploaded file leaves the
+    document without a logo, never broken. A WEBP becomes a PNG on the way.
+    """
+    import io
+
+    from PIL import Image
 
     if not path:
         return None
     try:
-        across, down = ImageReader(path).getSize()
-        ratio = min(width / float(across or 1), height / float(down or 1))
-        return Image(path, width=across * ratio, height=down * ratio, mask="auto")
-    except Exception:  # an unreadable logo: the letterhead without it
+        with Image.open(path) as source:
+            picture = source.convert("RGBA")
+        picture.thumbnail((900, 900))       # sharp in print, small in the file
+        ready = io.BytesIO()
+        picture.save(ready, "PNG")
+    except Exception:
         return None
+    ready.seek(0)
+    return ready
+
+
+def logo(path, height, width):
+    """The logo as a flowable no larger than this, or None."""
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image
+
+    picture = logo_picture(path)
+    if picture is None:
+        return None
+    across, down = ImageReader(picture).getSize()
+    ratio = min(width / float(across), height / float(down))
+    picture.seek(0)
+    return Image(picture, width=across * ratio, height=down * ratio, mask="auto")
 
 
 def _info(pairs, name, align):

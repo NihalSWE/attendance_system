@@ -46,7 +46,7 @@ class SalarySheetPadForm(forms.ModelForm):
             "signatures": "Signature lines",
         }
         help_texts = {
-            "logo": "PNG or JPG, up to 2 MB. Leave it empty to print the company profile's logo.",
+            "logo": "PNG, JPG or WEBP, up to 2 MB. Leave it empty to print the company profile's logo.",
             "heading": "Printed large at the top. Empty: the company's name.",
             "sub_heading": "Printed small under it, e.g. the address. Empty: the company profile's address.",
             "weekly_code_prefix": "e.g. WW gives WW-2611-000021 (year, month, then a running number). "
@@ -55,7 +55,7 @@ class SalarySheetPadForm(forms.ModelForm):
             "signatures": "One per line, printed left to right under the table. Empty: no signature lines.",
         }
         widgets = {
-            "logo": forms.ClearableFileInput(attrs={"accept": ".png,.jpg,.jpeg", "class": "input input--file"}),
+            "logo": forms.ClearableFileInput(attrs={"accept": ".png,.jpg,.jpeg,.webp", "class": "input input--file"}),
             "signatures": forms.Textarea(attrs={"rows": 7}),
         }
 
@@ -76,7 +76,7 @@ class SalarySheetPadForm(forms.ModelForm):
         if not logo or not hasattr(logo, "size") or not hasattr(logo, "content_type"):
             return logo                       # unchanged, or removed
         if not (logo.name or "").lower().endswith(salary_sheet.LOGO_SUFFIXES):
-            raise ValidationError("Use a PNG or JPG image: a printed sheet cannot draw SVG or WEBP.")
+            raise ValidationError("Use a PNG, JPG or WEBP image: a printed sheet cannot draw SVG.")
         if logo.size > MAX_LOGO_BYTES:
             raise ValidationError("That image is larger than 2 MB. Use a smaller one.")
         try:
@@ -157,13 +157,13 @@ def salary_sheet_settings(request):
 
 
 def _logo_url(pad, company):
-    """The logo the sheet prints, for the preview; "" for none."""
+    """The logo the sheet prints, for the preview; "" for none that can be drawn."""
+    from common.pdf_design import logo_picture
+
     if not pad.show_logo:
         return ""
     for file in (pad.logo, company.logo):
-        if file and (file.name or "").lower().endswith(salary_sheet.LOGO_SUFFIXES):
-            try:
-                return file.url
-            except ValueError:
-                continue
+        path = salary_sheet._file_path(file)
+        if path:
+            return file.url if logo_picture(path) is not None else ""
     return ""

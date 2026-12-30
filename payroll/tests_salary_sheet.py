@@ -241,7 +241,7 @@ class PadSettingsPageTests(WeeklyCase):
         svg = SimpleUploadedFile("logo.svg", b"<svg/>", content_type="image/svg+xml")
         reply = self.client.post(self.url, {**self.values(weekly_code_prefix="W W"), "logo": svg})
         self.assertEqual(reply.status_code, 200)
-        self.assertContains(reply, "Use a PNG or JPG image")
+        self.assertContains(reply, "Use a PNG, JPG or WEBP image")
         self.assertContains(reply, "Use letters, digits, - or / only.")
         fake = SimpleUploadedFile("logo.png", b"not an image", content_type="image/png")
         reply = self.client.post(self.url, {**self.values(), "logo": fake})

@@ -155,6 +155,47 @@ class BanglaInPdfTests(SimpleTestCase):
         self.assertNotIn(b"Helvetica", grid)
 
 
+class LogoTests(SimpleTestCase):
+    """2026-12-30: a company's logo prints when it can be drawn; anything else
+    gives the same document without it, never a broken one."""
+
+    def printed(self, name, content=None):
+        import tempfile
+        from pathlib import Path
+
+        from common.pdf_design import Letterhead
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / name
+            if content is not None:
+                path.write_bytes(content)
+            pdf = exports.table_pdf(title="Co \u2014 List", lines=[], headers=["A"], rows=[["1"]],
+                                    head=Letterhead("Co", logo_path=str(path) if name else ""))
+        self.assertIn("List", pdf_text(pdf))
+        return b"/Subtype /Image" in pdf
+
+    def picture(self, kind, mode="RGB"):
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.effect_noise((300, 200), 80).convert(mode).save(buffer, kind)
+        return buffer.getvalue()
+
+    def test_a_logo_that_can_be_drawn_is_printed(self):
+        for name, content in (("a.png", self.picture("PNG", "RGBA")), ("a.jpg", self.picture("JPEG")),
+                              ("a.webp", self.picture("WEBP"))):
+            with self.subTest(name=name):
+                self.assertTrue(self.printed(name, content))
+
+    def test_no_missing_or_damaged_logo_breaks_the_document(self):
+        png, jpg = self.picture("PNG"), self.picture("JPEG")
+        for name, content in (("", None), ("gone.png", None), ("junk.png", b"not a picture"),
+                              ("half.png", png[:len(png) // 2]), ("half.jpg", jpg[:len(jpg) // 2]),
+                              ("a.svg", b"<svg/>")):
+            with self.subTest(name=name):
+                self.assertFalse(self.printed(name, content))
+
+
 class ExcelNumbersTests(SimpleTestCase):
     """2026-11-29: a count is a whole number in Excel (1, not 1.00); an amount
     keeps two decimals; a heading is never cut off."""

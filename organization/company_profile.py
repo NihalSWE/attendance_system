@@ -42,7 +42,7 @@ class CompanyProfileForm(StyledFormMixin, forms.ModelForm):
         help_texts = {
             "name": "Shown across the panel and on payslips.",
             "logo": (
-                "PNG, JPG, WEBP or SVG, up to 2 MB. Any shape works — it is "
+                "PNG, JPG, WEBP or SVG, up to 2 MB (an SVG cannot print on PDFs). Any shape works — it is "
                 "scaled to fit the sidebar."
             ),
         }

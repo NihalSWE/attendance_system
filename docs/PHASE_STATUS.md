@@ -7502,3 +7502,6 @@ Branch `feature/pdf-letterhead`, on the user's review of the entry above. No mig
   Columns. Sending the filter form with the usual ticks is not remembered as a
   choice any more.
 - The logo is a file: a database copied without the `media` folder prints none.
+
+- **Logo, 2026-12-30** (branch `fix/logo-in-pdfs`): PNG, JPG and WEBP logos print on PDF and Excel; none set, a missing, a
+  damaged or an SVG file gives the same document without a logo, never a broken one (`pdf_design.logo_picture`).
