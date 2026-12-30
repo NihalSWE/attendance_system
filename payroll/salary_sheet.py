@@ -38,6 +38,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Max
 
+from common.pdf_design import logo_picture
 from common.tenant import use_company
 
 ZERO = Decimal("0")
@@ -85,7 +86,7 @@ ALWAYS = ("sl", "code", "name", "net")
 #: The columns of a company that has not chosen: what is read and signed.
 USUAL = ("sl", "code", "name", "present", "absent", "leave", "late", "paid_days", "rate", "wage", "ot_hours",
          "ot_rate", "ot_amount", "gross", "deductions", "net", "signature")
-LOGO_SUFFIXES = (".png", ".jpg", ".jpeg")
+LOGO_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 
 
 # --- the pad ------------------------------------------------------------------------
@@ -546,17 +547,14 @@ def xlsx(pad, sheets, period):
                                  (period_line(period), 10, True)):
             if text:
                 centred(text, size, bold)
-        if pad.logo_path:
-            try:
-                from openpyxl.drawing.image import Image
+        picture = logo_picture(pad.logo_path)
+        if picture is not None:
+            from openpyxl.drawing.image import Image
 
-                image = Image(pad.logo_path)
-                ratio = image.width / float(image.height or 1)
-                image.height = 60
-                image.width = min(int(60 * ratio), 140)
-                ws.add_image(image, "A1")
-            except Exception:  # an unreadable logo: the sheet without it
-                pass
+            image = Image(picture)
+            ratio = min(60 / image.height, 140 / image.width)
+            image.width, image.height = int(image.width * ratio), int(image.height * ratio)
+            ws.add_image(image, "A1")
         row = max(row, 5) + 1
         ws.cell(row=row, column=1, value=f"Department :  {sheet.department}").font = Font(bold=True)
         if sheet.code:
