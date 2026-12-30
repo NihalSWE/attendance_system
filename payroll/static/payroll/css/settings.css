@@ -1,0 +1,104 @@
+/* Overtime settings and Salary settings (2026-12-30). Built from the ui-*
+   pieces (base_template/css/ui.css); only what those lack is here. */
+
+.ui-message--info { background: var(--action-soft); color: var(--action-ink); }
+.set-lead { margin: 0 0 var(--s4); color: var(--muted); font-size: 14px; max-width: 68ch; }
+.ui-page .set-main .field__label,
+.ui-page .set-panel .field__label {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text);
+}
+.ui-page .set-main .field__help,
+.ui-page .set-panel .field__help { font-size: 12.5px; }
+.field + .field > .ui-switch { border-top: 1px solid var(--border); }
+.ui-page .ui-card__body .ui-switch { padding: var(--s3) 0; }
+.ui-tiles .ui-tile__value { font-size: 20px; }
+
+/* Main column and a side column that stays in view. */
+.set-columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s5); align-items: start; }
+.set-side { position: sticky; top: calc(var(--topbar-h) + var(--s4)); }
+.set-side .ui-card__title { font-size: 14px; }
+
+/* Start from [month] [year]  -> what that reaches ->  Save */
+.rules-start { display: flex; align-items: flex-end; gap: var(--s4); flex-wrap: wrap; }
+.ui-card > .rules-start:first-child { border-top: 0; }
+.rules-start__month { display: grid; grid-template-columns: 150px 110px; gap: var(--s2); }
+.rules-start__what { flex: 1; min-width: 220px; margin: 0; font-size: 13px; white-space: pre-line; color: var(--muted); }
+
+/* What the short-overtime boxes do, worked out as they change. */
+.set-try { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s4); }
+.set-try[hidden] { display: none; }
+.set-try__label { font-size: 13px; color: var(--muted); margin-right: var(--s1); }
+.set-try__item { display: inline-flex; gap: 6px; padding: 4px 10px; border-radius: var(--r-pill); background: var(--tile); font-size: 13px; }
+.set-try__item > span::after { content: " →"; color: var(--muted); }
+
+/* The example week. */
+.set-week { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.set-week li { display: grid; grid-template-columns: 32px 1fr 32px; gap: var(--s2); align-items: center; }
+.set-week i { height: 10px; border-radius: 5px; background: linear-gradient(var(--action), var(--action)) left / var(--h) 100% no-repeat var(--tile); }
+.set-week b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.set-sum { margin: 0; font-size: 14px; }
+.set-sum div { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px solid var(--border); }
+.set-sum dt { color: var(--muted); }
+.set-sum dd { margin: 0; font-variant-numeric: tabular-nums; }
+.set-sum__total dt, .set-sum__total dd { font-weight: 600; color: var(--success-ink); }
+.set-notes { margin: 0; padding-left: 18px; list-style: disc; display: grid; gap: var(--s2); font-size: 13px; color: var(--muted); }
+
+/* Salary settings: sections on the left, one of them on the right. */
+.set-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s6); align-items: start; }
+.set-nav { position: sticky; top: calc(var(--topbar-h) + var(--s4)); display: grid; gap: 2px; }
+.ui-page .set-nav a.set-nav__item:not(.ui-btn):not(.nav-item) {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    padding: 9px 12px;
+    border-radius: var(--r);
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+}
+.ui-page .set-nav a.set-nav__item:not(.ui-btn):not(.nav-item):hover { background: var(--tile); color: var(--text); }
+.ui-page .set-nav a.set-nav__item:not(.ui-btn):not(.nav-item)[aria-current] { background: var(--action-soft); color: var(--action-ink); }
+.set-nav__item .ui-chip { margin-left: auto; }
+.set-nav__item--away .ui-icon { margin-left: auto; opacity: .6; }
+.set-nav__title { margin: var(--s4) 0 var(--s1); padding: 0 12px; font-size: 12px; color: var(--muted); }
+/* With scripts, only the open section is drawn; without, all of them. */
+.navigation-ready .set-panel:not(.is-open) { display: none; }
+.set-panel { scroll-margin-top: calc(var(--topbar-h) + var(--s5)); }
+.set-group + .set-group { margin-top: var(--s5); padding-top: var(--s5); border-top: 1px solid var(--border); }
+.set-group__title { margin: 0 0 var(--s3); font-size: 14px; font-weight: 600; color: var(--text); }
+.set-group > .ui-grid-2 + .field { margin-top: var(--s2); }
+
+/* Two even columns: one field alone does not stretch over the whole card. */
+@media (min-width: 701px) {
+    .set-panel .ui-grid-2, .set-main .ui-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The rules in force, one per row. */
+.set-rules { margin: 0; }
+.set-rules__row { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: var(--s4); padding: 13px var(--s4); font-size: 14px; }
+.set-rules__row + .set-rules__row { border-top: 1px solid var(--border); }
+.set-rules dt { color: var(--muted); }
+.set-rules dd { margin: 0; color: var(--text); }
+
+@media (max-width: 1100px) {
+    .set-columns { grid-template-columns: minmax(0, 1fr); }
+    .set-side { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); }
+}
+@media (max-width: 860px) {
+    .set-layout { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+    .set-nav { position: static; display: flex; overflow-x: auto; padding-bottom: var(--s1); }
+    .set-nav__title { display: none; }
+    .ui-page .set-nav a.set-nav__item:not(.ui-btn):not(.nav-item) { white-space: nowrap; }
+}
+@media (max-width: 600px) {
+    .ui-tiles { grid-template-columns: 1fr 1fr; }
+    .ui-tiles .ui-tile__value { font-size: 17px; }
+    .set-rules__row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s3); }
+    .set-rules__row dt { grid-column: 1 / -1; }
+    .rules-start .ui-btn { width: 100%; }
+}

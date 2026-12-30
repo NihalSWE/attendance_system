@@ -1,0 +1,124 @@
+{% extends "base_template/base.html" %}
+{% load static %}
+{% block title %}
+    Overtime settings · Salary
+{% endblock %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'payroll/css/settings.css' %}">
+{% endblock %}
+{% block extra_js %}
+    {{ block.super }}
+    <script defer src="{% static 'payroll/js/settings.js' %}"></script>
+{% endblock %}
+{% block page %}
+<div class="ui-page">
+    <header class="ui-head">
+        <div>
+            <div class="ui-head__crumbs"><a href="{% url 'payroll:payroll_home' %}">Salary</a> / Overtime settings</div>
+            <h1 class="ui-head__title">Overtime settings</h1>
+            <p class="ui-head__sub">How overtime is counted, and how much it pays.</p>
+        </div>
+        <div class="ui-head__actions">
+            <a class="ui-btn" href="{% url 'payroll:overtime_list' %}">Overtime of each day</a>
+        </div>
+    </header>
+
+    {% for version in upcoming %}
+        <div class="ui-message ui-message--info ui-message--inline">New salary rules start from {{ version.effective_from|date:"F Y" }}. The boxes below show those; the tiles show today's.</div>
+    {% endfor %}
+
+    <section class="ui-tiles" aria-label="In use now">
+        <div class="ui-tile"><p class="ui-tile__label">Overtime is counted</p><p class="ui-tile__value">{{ counted }}</p><p class="ui-tile__hint">{{ counted_for }}</p></div>
+        <div class="ui-tile"><p class="ui-tile__label">An overtime hour pays</p><p class="ui-tile__value">{{ times }}×</p><p class="ui-tile__hint">the normal hourly pay</p></div>
+        <div class="ui-tile"><p class="ui-tile__label">Work on a day off pays</p><p class="ui-tile__value">{{ day_off_times }}×</p><p class="ui-tile__hint">the normal hourly pay</p></div>
+        <div class="ui-tile"><p class="ui-tile__label">Paid in</p><p class="ui-tile__value">{{ paid_in }}</p><p class="ui-tile__hint">{% if rules.overtime_minimum %}{{ rules.overtime_minimum }} minutes is the least that pays{% else %}no minimum{% endif %}</p></div>
+    </section>
+
+    <form class="set-columns" method="post" novalidate>
+        {% csrf_token %}
+        <div class="set-main">
+            {% if form.non_field_errors %}<div class="ui-message ui-message--error ui-message--inline">{{ form.non_field_errors }}</div>{% endif %}
+
+            <section class="ui-card" id="hours-added-up">
+                <div class="ui-card__head">
+                    <h2 class="ui-card__title">{% include "ui/icon.html" with name="history" %} Add up the hours</h2>
+                </div>
+                <div class="ui-card__body">
+                    <p class="set-lead">Longer days first make up for late or short days. Only the hours left over are overtime; if the total is short, only the missing hours are cut.</p>
+                    {% include "ui/field.html" with field=form.balance_hours_weekly label="Weekly workers: add up the whole week" hint="When off, each day's overtime is counted on its own." %}
+                    {% include "ui/field.html" with field=form.balance_hours_monthly label="Monthly staff: add up the whole month" hint="When off, each day's overtime is counted on its own." %}
+                </div>
+            </section>
+
+            <section class="ui-card">
+                <div class="ui-card__head">
+                    <h2 class="ui-card__title">{% include "ui/icon.html" with name="coins" %} How much it pays</h2>
+                </div>
+                <div class="ui-card__body">
+                    <div class="ui-grid-2">
+                        {% include "ui/field.html" with field=form.overtime_multiplier label="Overtime" unit="× hourly pay" hint="1 = normal pay, 2 = double." %}
+                        {% include "ui/field.html" with field=form.holiday_overtime_multiplier label="Work on a day off" unit="× hourly pay" hint="Holidays and weekly offs." %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="ui-card">
+                <div class="ui-card__head">
+                    <h2 class="ui-card__title">{% include "ui/icon.html" with name="list" %} Short overtime</h2>
+                </div>
+                <div class="ui-card__body">
+                    <div class="ui-grid-2">
+                        {% include "ui/field.html" with field=form.minimum_overtime_minutes label="Pay nothing under" unit="minutes" hint="0 = no minimum." %}
+                        {% include "ui/field.html" with field=form.overtime_rounding_minutes label="Pay in blocks of" hint="A part block that reaches the minimum pays a full block." %}
+                    </div>
+                    <div class="set-try" data-overtime-try hidden>
+                        <span class="set-try__label">With these settings</span>
+                        <span class="set-try__item"><span>30 min</span><strong data-minutes="30"></strong></span>
+                        <span class="set-try__item"><span>50 min</span><strong data-minutes="50"></strong></span>
+                        <span class="set-try__item"><span>2 h 20 min</span><strong data-minutes="140"></strong></span>
+                        <span class="set-try__item"><span>2 h 50 min</span><strong data-minutes="170"></strong></span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="ui-card">
+                {% include "payroll/includes/rules_start.html" with save="Save overtime settings" %}
+            </section>
+        </div>
+
+        <aside class="set-side">
+            <section class="ui-card">
+                <div class="ui-card__head"><h2 class="ui-card__title">Example: a week added up</h2></div>
+                <div class="ui-card__body">
+                    <p class="set-lead">An 8-hour shift, 5 days.</p>
+                    <ul class="set-week">
+                        <li><span>Sat</span><i style="--h: 36%"></i><b>5</b></li>
+                        <li><span>Sun</span><i style="--h: 21%"></i><b>3</b></li>
+                        <li><span>Mon</span><i style="--h: 68%"></i><b>9½</b></li>
+                        <li><span>Tue</span><i style="--h: 89%"></i><b>12½</b></li>
+                        <li><span>Wed</span><i style="--h: 100%"></i><b>14</b></li>
+                    </ul>
+                    <dl class="set-sum">
+                        <div><dt>Worked</dt><dd>44 hours</dd></div>
+                        <div><dt>Needed</dt><dd>40 hours</dd></div>
+                        <div class="set-sum__total"><dt>Overtime</dt><dd>4 hours</dd></div>
+                    </dl>
+                </div>
+            </section>
+            <section class="ui-card">
+                <div class="ui-card__head"><h2 class="ui-card__title">Good to know</h2></div>
+                <div class="ui-card__body">
+                    <ul class="set-notes">
+                        <li>Hourly pay is one day's pay ÷ the shift's hours.</li>
+                        <li>An absent day stays unpaid, whatever the total is.</li>
+                        <li>Work on a holiday or weekly off is paid on its own.</li>
+                        <li>With the hours added up, all time after the shift counts.</li>
+                        <li>Late penalty rules, if you have any, still apply.</li>
+                    </ul>
+                </div>
+            </section>
+        </aside>
+    </form>
+    {{ starts_words|json_script:"rules-starts" }}
+</div>
+{% endblock %}

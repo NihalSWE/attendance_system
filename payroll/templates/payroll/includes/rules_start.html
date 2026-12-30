@@ -1,0 +1,9 @@
+{# The foot of every salary-rules form: from which month, what that reaches, Save. #}
+<div class="ui-card__foot rules-start" data-rules-start>
+    <div class="rules-start__month">
+        {% include "ui/field.html" with field=form.applies_month label="Start from" %}
+        {% include "ui/field.html" with field=form.applies_year label="Year" %}
+    </div>
+    <p class="rules-start__what" data-starts-text aria-live="polite">Salaries that start in or after the chosen month use it.</p>
+    <button class="ui-btn ui-btn--main" type="submit">{% include "ui/icon.html" with name="check" small=True %} {{ save|default:"Save" }}</button>
+</div>

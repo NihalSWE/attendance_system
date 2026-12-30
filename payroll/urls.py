@@ -14,6 +14,7 @@ urlpatterns = [
     path("return/", views.payroll_return, name="payroll_return"),
     path("finalise/undo/", views.payroll_reopen, name="payroll_reopen"),
     path("settings/", views.salary_settings, name="salary_settings"),
+    path("settings/overtime/", views.overtime_settings, name="overtime_settings"),
     # The printed salary sheet's own top and foot (2026-12-01).
     path("sheet/", salary_sheet_views.salary_sheet_settings, name="salary_sheet_settings"),
     path("pay-groups/", paygroup_views.pay_groups, name="pay_groups"),

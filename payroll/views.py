@@ -41,9 +41,12 @@ from organization.views import _company_or_redirect
 from payroll import counted, generate_jobs, overtime, overtime_overrides, paygroups, penalties, periods, policy
 from payroll.forms import (
     _ordinal,
+    BonusRulesForm,
     GeneralSettingsForm,
     SalaryMonthForm,
     OvertimeDecisionForm,
+    OvertimeRulesForm,
+    PayRulesForm,
     PenaltyRuleForm,
     SalaryRulesForm,
     StopPenaltyRuleForm,
@@ -707,9 +710,10 @@ def component_status(request, pk):
 @login_required
 @require_http_methods(["GET", "POST"])
 def salary_settings(request):
-    """Company salary settings: dated calculation rules, plus currency and pay day.
-
-    Two forms on one page, told apart by the posted ``section``.
+    """Company salary settings, one section on screen at a time (2026-12-30):
+    dated calculation rules, attendance bonus, penalty rules, salary month,
+    currency and pay day. The forms are told apart by the posted ``section``.
+    Overtime has its own page (``overtime_settings``).
     """
     company_id, bail = _company_or_redirect(request)
     if bail:
@@ -719,17 +723,8 @@ def salary_settings(request):
     settings = page["settings"]
 
     section = request.POST.get("section") if request.method == "POST" else None
-    # Start the form from the newest saved rules: if a change is already saved
-    # for a later month, a new change can only start from that month on.
-    latest = next((v for v in page["versions"] if v.status == "active"), None)
-    if latest and latest.effective_from > today:
-        start_rules, start_month = policy.SalaryRules.from_version(latest), latest.effective_from
-    else:
-        start_rules, start_month = page["rules"], today
-    rules_form = SalaryRulesForm(
-        request.POST if section == "rules" else None,
-        initial=SalaryRulesForm.initial_from(start_rules, start_month),
-    )
+    rules_form = PayRulesForm(request.POST if section == "rules" else None, initial=_rules_initial(page, today))
+    bonus_form = BonusRulesForm(request.POST if section == "bonus" else None, initial=_rules_initial(page, today))
     general_form = GeneralSettingsForm(
         request.POST if section == "general" else None,
         initial={
@@ -792,21 +787,10 @@ def salary_settings(request):
             return said("success", f"{department.name}: back to the company's %.")
         what = f"{policy.plain(row.percent)}% of basic pay" if row.percent is not None else f"{shown(row.amount)} flat"
         return said("success", f"{department.name}: attendance bonus {what}. Regenerate a month's salary to apply it.")
-    elif section == "rules" and rules_form.is_valid():
-        values = rules_form.service_values()
-        try:
-            version = policy.change_salary_rules(
-                actor=request.user, company_id=company_id, values=values
-            )
-        except ValidationError as exc:
-            apply_service_errors(rules_form, exc)
-        else:
-            messages.success(
-                request,
-                f"Salary rules saved from {version.effective_from:%B %Y}. "
-                "Regenerate a month's salary to apply them to it.",
-            )
-            return redirect("payroll:salary_settings")
+    elif section == "rules" and _save_rules(request, company_id, rules_form, "Salary rules"):
+        return redirect(f"{reverse('payroll:salary_settings')}#pay-rules")
+    elif section == "bonus" and _save_rules(request, company_id, bonus_form, "Attendance bonus"):
+        return redirect(f"{reverse('payroll:salary_settings')}#attendance-bonus")
     elif section == "general" and general_form.is_valid():
         try:
             policy.update_general_settings(
@@ -816,7 +800,7 @@ def salary_settings(request):
             apply_service_errors(general_form, exc)
         else:
             messages.success(request, "Salary settings saved.")
-            return redirect("payroll:salary_settings")
+            return redirect(f"{reverse('payroll:salary_settings')}#salary-month")
 
     for version in page["versions"]:
         # effective_to is the first day of the next version; show the last month.
@@ -833,8 +817,16 @@ def salary_settings(request):
             version.state = ("In use", "success")
     return render(request, "payroll/salary_settings.html", {
         **page,
-        "summary": rules_summary(page["rules"]),
+        # Each rule in force with where it is changed.
+        "summary": [(label, text, _WHERE_CHANGED.get(label) or (
+            reverse("payroll:overtime_settings") if label in ("Hours added up", "Overtime") else ""))
+            for label, text in rules_summary(page["rules"])],
+        # A refused form comes back with its own section open.
+        "open_section": {"rules": "pay-rules", "bonus": "attendance-bonus",
+                         "general": "salary-month"}.get(section, "overview"),
         "rules_form": rules_form,
+        "bonus_form": bonus_form,
+        "starts_words": _starts_words(company_id, rules_form),
         "general_form": general_form,
         "salary_month_form": salary_month_form,
         "salary_month_note": request.session.pop("salary_month_note", None),
@@ -842,6 +834,89 @@ def salary_settings(request):
         "bonus_departments": _bonus_departments(company_id),
         **month_page,
         "penalty_rules": _penalty_rows(company_id, today, page["currency"], request=request),
+    })
+
+
+_WHERE_CHANGED = {**dict.fromkeys(("One day's pay for absence deductions", "Absence", "A day without a check-out",
+                                   "Paid holidays and weekly offs", "Net salary", "Penalties"), "#pay-rules"),
+                  "Attendance bonus": "#attendance-bonus"}
+
+
+def _rules_initial(page, today):
+    """Start a rules form from the newest saved rules: if a change is already
+    saved for a later month, a new change can only start from that month on."""
+    latest = next((v for v in page["versions"] if v.status == "active"), None)
+    if latest and latest.effective_from > today:
+        return SalaryRulesForm.initial_from(policy.SalaryRules.from_version(latest), latest.effective_from)
+    return SalaryRulesForm.initial_from(page["rules"], today)
+
+
+def _save_rules(request, company_id, form, what):
+    """Save one part of the salary rules; the other rules stay. True when saved."""
+    if not form.is_valid():
+        return False
+    try:
+        version = policy.change_salary_rules(actor=request.user, company_id=company_id,
+                                             values=form.service_values(), keep_rest=True)
+    except ValidationError as exc:
+        apply_service_errors(form, exc)
+        return False
+    messages.success(request, f"{what} saved from {version.effective_from:%B %Y}. "
+                              "Regenerate a month's salary to apply it.")
+    return True
+
+
+def _starts_words(company_id, form):
+    """For every month a change can start in: the first salary it reaches.
+
+    A salary uses the rules in force on its first day, so with salary months
+    from the 26th, rules from December first reach the January salary
+    (26 Dec - 25 Jan)."""
+    cycles = periods._cycles(company_id)
+    words = {}
+    for year, _label in form.fields["applies_year"].choices:
+        for month in range(1, 13):
+            start = datetime.date(year, month, 1)
+            named = periods.month_of(company_id, start, cycles)
+            first, last = periods.bounds(company_id, *named, cycles)
+            if first < start:
+                named = (named[0] + 1, 1) if named[1] == 12 else (named[0], named[1] + 1)
+                first, last = periods.bounds(company_id, *named, cycles)
+            words[f"{year}-{month}"] = (
+                f"Monthly staff: {periods.name(*named)} salary ({first:%d %b} - {last:%d %b}) and later.\n"
+                f"Weekly workers: weeks starting from {start:%d %b %Y}.")
+    return words
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def overtime_settings(request):
+    """How overtime is counted and paid (2026-12-30, its own page). The same
+    dated salary rules: saving here changes only the overtime part."""
+    company_id, bail = _company_or_redirect(request)
+    if bail:
+        return bail
+    today = timezone.localdate()
+    page = policy.salary_settings_page(actor=request.user, company_id=company_id, today=today)
+    form = OvertimeRulesForm(request.POST or None, initial=_rules_initial(page, today))
+    if request.method == "POST" and _save_rules(request, company_id, form, "Overtime settings"):
+        return redirect("payroll:overtime_settings")
+    rules = page["rules"]
+    counted = {(True, True): "Whole week and month", (True, False): "Whole week",
+               (False, True): "Whole month", (False, False): "Day by day"}
+    return render(request, "payroll/overtime_settings.html", {
+        **page,
+        "form": form,
+        "starts_words": _starts_words(company_id, form),
+        "counted": counted[bool(rules.balance_weekly), bool(rules.balance_monthly)],
+        "counted_for": {(True, True): "for everyone", (True, False): "for weekly workers only",
+                        (False, True): "for monthly staff only",
+                        (False, False): "each day on its own"}[
+                            bool(rules.balance_weekly), bool(rules.balance_monthly)],
+        "times": policy.plain(rules.overtime_multiplier),
+        "day_off_times": policy.plain(rules.day_off_multiplier),
+        "paid_in": {0: "Every minute", 60: "1-hour blocks"}.get(
+            rules.overtime_step, f"{rules.overtime_step}-minute blocks"),
     })
 
 
@@ -1157,9 +1232,21 @@ def rules_summary(rules):
             f"At most {policy.plain(rules.max_penalty_percent)}% of a month's pay, all rules together"
             if rules.max_penalty_percent is not None else "No monthly limit",
         ),
+        ("Attendance bonus", bonus_summary(rules)),
         ("Hours added up", hours_summary(rules)),
-        ("Overtime", overtime_summary(rules)),
+        ("Overtime", overtime_summary(rules, hours=False)),
     ]
+
+
+def bonus_summary(rules):
+    """Who gets the attendance bonus (payroll/attendance_bonus.py), in short."""
+    who = [text for on, text in ((rules.bonus_monthly, "monthly staff every month"),
+                                 (rules.bonus_weekly, "weekly workers every week"),
+                                 (rules.bonus_weekly_by_month, "weekly workers once a month")) if on]
+    if not who:
+        return "Off"
+    text = " and ".join(who)
+    return f"{text[0].upper()}{text[1:]}: {policy.plain(rules.bonus_percent)}% of basic pay"
 
 
 def hours_summary(rules):
@@ -1172,7 +1259,8 @@ def hours_summary(rules):
     return f"{text[0].upper()}{text[1:]}: longer days first make up for late hours, the rest is overtime"
 
 
-def overtime_summary(rules):
+def overtime_summary(rules, *, hours=True):
+    """``hours=False`` where "Hours added up" has its own row."""
     if not rules.pays_overtime:
         return "Not paid"
     parts = [
@@ -1191,7 +1279,7 @@ def overtime_summary(rules):
             parts.append(f"a remainder of {rules.overtime_minimum} minutes earns the next block")
     else:
         parts.append("eligible overtime paid by exact minutes")
-    if rules.balance_weekly or rules.balance_monthly:
+    if hours and (rules.balance_weekly or rules.balance_monthly):
         parts.append(hours_summary(rules))
     return " · ".join(parts)
 

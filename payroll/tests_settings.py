@@ -13,6 +13,7 @@ from auditlog.models import AuditLog
 from attendance.models import AttendanceRecord
 from common.tenant import use_company
 from payroll.models import PayrollPolicyVersion, PayrollSettings
+from payroll import periods, policy
 from payroll.policy import (
     STANDARD_RULES,
     SalaryRules,
@@ -268,9 +269,8 @@ class SalarySettingsPageTests(SalarySettingsBase):
             "absence_deduction_method": "day_fraction",
             "incomplete_day_treatment": "pay_full", "money_rounding_increment": "1",
             "money_rounding_mode": "half_up", "daily_paid_days_off": "on",
-            **OVERTIME_POST,
         })
-        self.assertRedirects(response, reverse(self.URL))
+        self.assertRedirects(response, reverse(self.URL) + "#pay-rules")
         [version] = self.versions()
         self.assertEqual(version.effective_from, datetime.date(2026, 10, 1))
         self.assertEqual(version.monthly_divisor, Decimal("26"))
@@ -285,9 +285,12 @@ class SalarySettingsPageTests(SalarySettingsBase):
             "monthly_proration_method": "fixed_30", "monthly_divisor": "30",
             "absence_deduction_method": "day_fraction",
             "incomplete_day_treatment": "pay_full", "money_rounding_increment": "0.01",
-            "money_rounding_mode": "half_up", **OVERTIME_POST,
+            "money_rounding_mode": "half_up",
         })
         self.assertEqual(response.status_code, 200)
+        # The section with the refused form is the one on screen.
+        self.assertContains(response, 'data-open-section="pay-rules"')
+        self.assertContains(response, 'class="set-panel is-open" id="pay-rules"')
         self.assertContains(response, "are already saved")
 
     def test_the_form_starts_from_a_later_change_already_saved(self):
@@ -303,10 +306,55 @@ class SalarySettingsPageTests(SalarySettingsBase):
         response = self.client.post(reverse(self.URL), {
             "section": "general", "currency": "bdt", "default_pay_day": "7",
         })
-        self.assertRedirects(response, reverse(self.URL))
+        self.assertRedirects(response, reverse(self.URL) + "#salary-month")
         with use_company(self.company):
             self.assertEqual(PayrollSettings.objects.get().default_pay_day, 7)
 
-    def test_hr_cannot_open_salary_settings(self):
+    def test_each_part_keeps_the_other_parts(self):
+        """Overtime, pay and bonus are saved apart (2026-12-30): one never resets another."""
+        month = {"applies_month": "10", "applies_year": "2026"}
+        overtime = reverse("payroll:overtime_settings")
+        self.client.post(overtime, {**month, **OVERTIME_POST, "overtime_multiplier": "1.5",
+                                    "balance_hours_weekly": "on"})
+        self.client.post(reverse(self.URL), {
+            "section": "bonus", **month, "bonus_weekly": "on", "bonus_weekly_rule": "min",
+            "bonus_weekly_days": "5", "bonus_monthly_rule": "all", "bonus_percent": "10"})
+        self.client.post(reverse(self.URL), {
+            "section": "rules", "applies_month": "11", "applies_year": "2026",
+            "monthly_proration_method": "fixed_30", "monthly_divisor": "26",
+            "absence_deduction_method": "day_fraction", "incomplete_day_treatment": "unpaid",
+            "money_rounding_increment": "1", "money_rounding_mode": "half_up"})
+        rules = policy.rules_for(self.company.pk, datetime.date(2026, 11, 1))
+        self.assertEqual((rules.overtime_multiplier, rules.balance_weekly, rules.bonus_weekly,
+                          rules.bonus_weekly_days, rules.bonus_percent, rules.divisor, rules.incomplete_pay),
+                         (Decimal("1.5"), True, True, 5, Decimal("10"), Decimal("26"), Decimal("0")))
+        # Switching one off is a change too, and the pay rules stay.
+        response = self.client.post(overtime, {"applies_month": "11", "applies_year": "2026", **OVERTIME_POST})
+        self.assertRedirects(response, overtime)
+        rules = policy.rules_for(self.company.pk, datetime.date(2026, 11, 1))
+        self.assertEqual((rules.balance_weekly, rules.bonus_weekly, rules.divisor),
+                         (False, True, Decimal("26")))
+
+    def test_the_overtime_page(self):
+        url = reverse("payroll:overtime_settings")
+        page = self.client.get(url)
+        self.assertContains(page, "Day by day")
+        self.assertContains(page, "Every minute</p>")
+        self.assertNotContains(page, 'name="monthly_divisor"')
+        self.assertNotContains(self.client.get(reverse(self.URL)), 'name="overtime_multiplier"')
+        refused = self.client.post(url, {"applies_month": "10", "applies_year": "2026",
+                                         **OVERTIME_POST, "overtime_multiplier": "0"})
+        self.assertContains(refused, "greater than or equal to 1")
+        self.assertEqual(self.versions(), [])
+
+    def test_the_first_salary_a_month_reaches(self):
+        text = self.client.get(reverse("payroll:overtime_settings")).context["starts_words"]
+        self.assertIn("October 2026 salary (01 Oct - 31 Oct) and later", text["2026-10"])
+        periods.set_start_day(actor=self.admin, company_id=self.company.pk, start_day=26, year=2026, month=9)
+        text = self.client.get(reverse("payroll:overtime_settings")).context["starts_words"]
+        self.assertIn("January 2027 salary (26 Dec - 25 Jan) and later", text["2026-12"])
+
+    def test_hr_cannot_open_the_settings(self):
         self.client.force_login(self.hr)
-        self.assertEqual(self.client.get(reverse(self.URL)).status_code, 403)
+        for url in (self.URL, "payroll:overtime_settings"):
+            self.assertEqual(self.client.get(reverse(url)).status_code, 403)
