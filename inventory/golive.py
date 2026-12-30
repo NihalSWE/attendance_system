@@ -260,7 +260,7 @@ def count_rows(company_id, store, *, kind="", everything=False):
 
 def count_sheet(company_id, store, *, kind="", everything=False, fmt="xlsx"):
     """``(content, filename)``: the count sheet for ``store``."""
-    from common import exports
+    from common import exports, pdf_design
 
     rows = count_rows(company_id, store, kind=kind, everything=everything)
     lines = [f"Store {store.code} · {store.name} - count sheet",
@@ -268,7 +268,7 @@ def count_sheet(company_id, store, *, kind="", everything=False, fmt="xlsx"):
              "A row left without a quantity is skipped when imported. Add rows for anything not listed.",
              "Import it as opening stock: Inventory → Opening stock → Import (keep the heading row)."]
     if fmt == "pdf":
-        content = exports.table_pdf(title=f"Count sheet - {store.code}", lines=lines, headers=list(COUNT_HEADINGS),
+        content = exports.table_pdf(head=pdf_design.of_company(store.company), title=f"Count sheet - {store.code}", lines=lines, headers=list(COUNT_HEADINGS),
                                     rows=[[exports._cell_text(v) for v in row] for row in rows],
                                     numeric=[8, 10], compact=True)
         return content, f"count-sheet-{store.code}.pdf"

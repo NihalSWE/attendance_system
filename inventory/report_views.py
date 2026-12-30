@@ -25,7 +25,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from access_control.branch_access import ALL_BRANCHES, branches_for
 from base_template.tables import paginate_rows, render, table_rows
-from common import exports
+from common import exports, pdf_design
 from common.forms import StyledFormMixin, apply_service_errors
 from common.tenant import use_company
 from inventory import access, periods, valuation
@@ -399,9 +399,9 @@ def export(report, result, rows, f, described, membership, fmt, user):
                                      widths={i: max(8, int(w * 12)) for i, w in widths.items()})
     else:
         shown = [[display(v, c) for v, c in zip(row, result.columns)] for row in rows]
-        # The totals are the strip of numbers above the table (common/pdf_design.py).
+        # The totals are said in a line of their own above the table (common/pdf_design.py).
         said = [line for index, line in enumerate(lines) if not (result.summary and index == 1)]
-        content = exports.table_pdf(title=title, lines=said, headers=headers, rows=shown, numeric=numeric,
+        content = exports.table_pdf(title=title, head=pdf_design.of_company(company), lines=said, headers=headers, rows=shown, numeric=numeric,
                                     widths=widths, compact=len(headers) > 14, summary=result.summary)
     exports.record(actor=user, membership=membership, page=f"inventory-report:{report.slug}",
                    fmt=fmt, filters={"described": described}, count=len(rows))

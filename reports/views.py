@@ -14,7 +14,7 @@ from django.views.decorators.http import require_http_methods
 
 from attendance.models import AttendanceRecord
 from base_template.tables import paginate_rows, render, table_rows
-from common import exports
+from common import exports, pdf_design
 from common.tenant import use_company
 from organization.access_services import branch_choices, people
 from organization.models import Department
@@ -218,11 +218,9 @@ def _download(request, report, result, f, described, membership, fmt):
                                      rows=rows, numeric=numeric,
                                      widths={i: max(6, int(w * 12)) for i, w in widths.items()})
     else:
-        from payroll.salary_sheet import pad_for
-        from reports.builders import CODE_TONE, STATUS_TONE
+        from reports.builders import CODE_TONE, STATUS_TONE, total_row
 
-        # The company's letterhead, as on its salary sheet.
-        pad = pad_for(company, weekly=False)
+        total = total_row(result.columns, rows)
         codes = {i for i, column in enumerate(result.columns) if column.kind == "code"}
         statuses = {i for i, column in enumerate(result.columns) if column.kind == "status"}
 
@@ -237,11 +235,15 @@ def _download(request, report, result, f, described, membership, fmt):
         rows = [["–" if i in quiet and str(value) in ("0", "0:00") else value for i, value in enumerate(row)]
                 for row in rows]
         filters_said = [part for part in described if not part.startswith("Period: ")]
+        # "Branch: Head Office" beside the title; what the letters and columns mean, under the table.
         content = exports.table_pdf(
-            title=f"{pad.heading or company.name} — {report.title}", subtitle=f.label, address=pad.sub_heading,
-            logo_path=pad.logo_path, summary=result.summary, foot=lines[2],
-            lines=[" · ".join(filters_said)] + lines[3:], headers=headers, rows=rows, numeric=numeric,
-            widths=widths, compact=len(headers) > 20, tones=tones)
+            title=title, head=pdf_design.of_company(company), subtitle=f.label, foot=lines[2],
+            left=[tuple(part.split(": ", 1)) for part in filters_said if ": " in part],
+            right=[(("People" if total else "Rows"), len(rows)), ("Printed on", f"{now:%d %b %Y}")],
+            # A Total row says them already.
+            summary=() if total else result.summary, total=total,
+            lines=[" · ".join(part for part in filters_said if ": " not in part)], notes=lines[3:],
+            headers=headers, rows=rows, numeric=numeric, widths=widths, compact=len(headers) > 20, tones=tones)
     exports.record(actor=request.user, membership=membership, page=f"report:{report.slug}",
                    fmt=fmt, filters={"described": described}, count=len(rows))
     name = exports.filename(report.slug, company.name, f.slug(), fmt)

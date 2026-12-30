@@ -39,15 +39,16 @@
                     <div class="sheet-preview__lines">
                         <div class="sheet-preview__company">{{ weekly.heading }}</div>
                         {% if weekly.sub_heading %}<div class="sheet-preview__small">{{ weekly.sub_heading }}</div>{% endif %}
-                    </div>
-                    <div class="sheet-preview__lines sheet-preview__lines--right">
-                        {% if weekly.title %}<div class="sheet-preview__title">{{ weekly.title }}</div>{% endif %}
-                        <div class="sheet-preview__period">From 21 Nov 2026 To 26 Nov 2026</div>
-                        {% if weekly.code_prefix %}<div class="sheet-preview__small">{{ weekly.code_label }} : {{ weekly.code_prefix }}-2611-000021</div>{% endif %}
+                        {% if weekly.contact %}<div class="sheet-preview__small">{{ weekly.contact }}</div>{% endif %}
                     </div>
                 </div>
                 <div class="sheet-preview__meta">
                     <span><b>Department</b> : Contractor</span>
+                    <div class="sheet-preview__name">
+                        {% if weekly.title %}<div class="sheet-preview__title">{{ weekly.title }}</div>{% endif %}
+                        <div class="sheet-preview__period">From 21 Nov 2026 To 26 Nov 2026</div>
+                    </div>
+                    <span class="sheet-preview__code">{% if weekly.code_prefix %}<b>{{ weekly.code_label }}</b> : {{ weekly.code_prefix }}-2611-000021{% endif %}</span>
                 </div>
                 <p class="t-faint sheet-preview__table">{{ sheet_columns|join:" · " }}, then Total and Amount In Words</p>
                 {% if weekly.signatures %}

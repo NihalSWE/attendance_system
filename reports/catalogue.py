@@ -41,7 +41,7 @@ REPORTS = (
            "Everyone's day: status, in and out, hours worked, late and overtime."),
     Report("weekly-attendance", "Weekly Attendance Report", "Weekly", ATTENDANCE_GROUP,
            ATTENDANCE, WEEK, builders.weekly_attendance,
-           "A week at a glance: one line per person, one letter per day, and totals."),
+           "The week's totals, one line per person. Every day too, when ticked under Columns."),
     Report("monthly-attendance", "Monthly Attendance Report", "Monthly", ATTENDANCE_GROUP,
            ATTENDANCE, MONTH, builders.monthly_attendance,
            "The month's totals, one line per person. Every day too, when ticked under Columns."),

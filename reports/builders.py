@@ -328,10 +328,9 @@ TOTAL_COLUMNS = (
     ("times-out", "Times out", "number", 0.8, lambda t: t["times_out"]),
     ("time-out", "Time out", "duration", 0.8, lambda t: hm(t["time_out"])),
 )
-#: What a week opens with, next to its days; and a month or any dates.
-WEEK_TOTALS = ("present", "absent", "leave", "late", "worked", "overtime")
-PERIOD_TOTALS = ("working-days", "present", "absent", "leave", "off", "late", "expected", "worked",
-                 "difference", "overtime")
+#: What a week, a month or any dates open with. Each day is a choice (Columns).
+PERIOD_TOTALS = ("working-days", "present", "absent", "leave", "off", "late", "early-exits", "expected",
+                 "worked", "difference", "overtime")
 TOTALS_NOTE = ("Late: days late. Expected hours: the shift hours of the days they came. Difference: worked "
                "less expected. Off days: weekly offs and holidays.")
 
@@ -339,6 +338,31 @@ TOTALS_NOTE = ("Late: days late. Expected hours: the shift hours of the days the
 def _total_columns(shown):
     return [Column(label, True, weight, kind=kind, key=key, shown=key in shown)
             for key, label, kind, weight, _value in TOTAL_COLUMNS]
+
+
+def _minutes(text):
+    """"-0:11" is -11: the printed hours back to minutes."""
+    hours, _colon, minutes = str(text).lstrip("+-").partition(":")
+    value = int(hours or 0) * 60 + int(minutes or 0)
+    return -value if str(text).startswith("-") else value
+
+
+def total_row(columns, rows):
+    """The Total row under a report that has a person's totals; None without."""
+    known = {key: kind for key, _label, kind, _weight, _value in TOTAL_COLUMNS}
+    if not any(column.key in known for column in columns):
+        return None
+    total = []
+    for index, column in enumerate(columns):
+        values = [row[index] for row in rows]
+        if column.key not in known:
+            total.append("")
+        elif known[column.key] == "duration":
+            add = sum(map(_minutes, values))
+            total.append(signed(add) if column.key == "difference" else hm(add))
+        else:
+            total.append(sum(values))
+    return total
 
 
 def _total_cells(days):
@@ -383,7 +407,7 @@ def daily_attendance(ctx):
                   summary=status_summary(days), note=OUT_NOTE)
 
 
-def _grid(ctx, *, shown, days_shown):
+def _grid(ctx):
     """One line per person: a letter per day, then what the days add up to."""
     f = ctx.filters
     days, inactive = without_the_inactive(records(ctx))
@@ -393,7 +417,7 @@ def _grid(ctx, *, shown, days_shown):
     columns = [Column("Employee ID", weight=1), Column("Employee", weight=2.6, key="employee"),
                Column("Branch", weight=1.4, shown=False)] + [
         Column(f"{day:%a}"[:2] + f" {day.day}", True, 0.55, kind="code", today=day == today,
-               key="days", shown=days_shown, group="Each day") for day in f.days] + _total_columns(shown)
+               key="days", shown=False, group="Each day") for day in f.days] + _total_columns(PERIOD_TOTALS)
     rows = []
     for first, own in by_employee(days):
         on = {record.work_date: record for record in own}
@@ -412,13 +436,13 @@ def period_summary(days):
 
 
 def weekly_attendance(ctx):
-    """Opens with the seven days and the totals that matter for a week."""
-    return _grid(ctx, shown=WEEK_TOTALS, days_shown=True)
+    """Opens with the week's totals; its seven days are a choice."""
+    return _grid(ctx)
 
 
 def monthly_attendance(ctx):
     """Opens with the totals; the month's days, thirty-one columns, are a choice."""
-    return _grid(ctx, shown=PERIOD_TOTALS, days_shown=False)
+    return _grid(ctx)
 
 
 def custom_attendance(ctx):

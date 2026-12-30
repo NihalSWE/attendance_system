@@ -132,9 +132,9 @@ def table_xlsx(*, title, lines, headers, rows, numeric=(), widths=None):
     sheet.append([])
     header_row = sheet.max_row + 1
     sheet.append(list(headers))
-    fill = PatternFill("solid", fgColor="1E3A5F")
+    fill = PatternFill("solid", fgColor="E4EFE9")
     for cell in sheet[header_row]:
-        cell.font = Font(bold=True, color="FFFFFF")
+        cell.font = Font(bold=True, color="1D5C47")
         cell.fill = fill
     for row in rows:
         # A plain str: a name with its designation under it (reports.builders.Named).
@@ -243,18 +243,20 @@ def _escape(text):
     return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
-def table_pdf(*, title, lines, headers, rows, numeric=(), widths=None, compact=False,
-              subtitle="", address="", logo_path="", summary=(), foot="", tones=None):
-    """A landscape A4 list in the shared design (common/pdf_design.py).
+def table_pdf(*, title, lines, headers, rows, numeric=(), widths=None, compact=False, head=None,
+              subtitle="", left=(), right=(), summary=(), notes=(), total=None, foot="", tones=None):
+    """A landscape A4 list on the company's paper (common/pdf_design.py).
 
-    ``title`` "Company — Report" prints the company on the left and the report
-    on the right; ``subtitle`` (the period) under it. ``summary`` is the strip
-    of ``(label, value)`` numbers, ``lines`` the small print over the table and
-    ``foot`` what the bottom of each page says. The heading row repeats on
-    every page, an SL column counts the rows, and long cells wrap. ``widths``
-    are relative column weights; the table fills the page. ``compact``: a grid
-    of many columns - smaller type and tighter cells. ``tones(column, text)``:
-    a cell's colour by name, for the day letters of a grid.
+    ``head``: the ``Letterhead`` (logo, name, address, contact); without one,
+    the company in ``title`` "Company — Report". ``subtitle`` is the period
+    under the report's name, ``left`` and ``right`` the ``(label, value)``
+    beside it. ``summary``: numbers said in a line over the table; ``total``:
+    a last row adding up the others. ``lines`` is the small print over the
+    table, ``notes`` under it, ``foot`` the bottom of each page. The heading
+    row repeats on every page, an SL column counts the rows, and long cells
+    wrap. ``widths`` are relative column weights; the table fills the page.
+    ``compact``: a grid of many columns - smaller type and tighter cells.
+    ``tones(column, text)``: a cell's colour by name, for a grid's day letters.
     """
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
@@ -265,21 +267,25 @@ def table_pdf(*, title, lines, headers, rows, numeric=(), widths=None, compact=F
     buffer = io.BytesIO()
     doc, _footer = _document(buffer, title)
     company, dash, name = str(title).partition(" — ")
-    story = [design.letterhead(doc.width, company=company, address=address, title=name if dash else "",
-                               subtitle=subtitle, logo_path=logo_path), Spacer(1, 6)]
-    strip = design.numbers(doc.width, summary)
-    if strip is not None:
-        story += [strip, Spacer(1, 6)]
+    if not dash:
+        company, name = (head.name if head else ""), str(title)
+    story = [design.letterhead(doc.width, head or design.Letterhead(company), title=name,
+                               subtitle=subtitle, left=left, right=right)]
     # In line with the letterhead: the page's frame keeps text 6 points in.
     small = styles["sub"].clone("lines", leftIndent=-6, rightIndent=-6)
     story += [Paragraph(_escape(line), small) for line in lines if line]
+    numbers = design.said(summary)
+    if numbers is not None:
+        numbers.style = numbers.style.clone("said-in", leftIndent=-6, rightIndent=-6)
+        story.append(numbers)
     story.append(Spacer(1, 5))
 
     size = 6 if compact else 7.8
     under = design.style("under", size - 1, ink=design.MUTED, leading=1.2)
     looks = {align: design.style(f"cell{align}", size, align=align, leading=1.25) for align in (0, 1, 2)}
     strong = design.style("strong", size, True, leading=1.25)
-    heads = {align: design.style(f"head{align}", size - (0 if compact else 0.3), True, align, "#ffffff", 1.2)
+    strong_number = design.style("strong1", size, True, 1, leading=1.25)
+    heads = {align: design.style(f"head{align}", size - (0 if compact else 0.3), True, align, design.ACCENT, 1.2)
              for align in (0, 1)}
     # The numbers stand in the middle of their column, under their heading.
     data = [[Paragraph("SL", heads[1])] + [
@@ -298,30 +304,42 @@ def table_pdf(*, title, lines, headers, rows, numeric=(), widths=None, compact=F
             else:
                 cells.append(Paragraph(_escape(text), looks[1 if i in numeric else 0]))
         data.append(cells)
+    look = design.table_look(2.2 if compact else 3.2, 1.5 if compact else 4)
+    if total is not None and rows:
+        first = next((i for i, value in enumerate(total) if value != ""), len(total))
+        data.append([Paragraph("Total", strong)] + [Paragraph(_escape(_cell_text(value)), strong_number)
+                                                    for value in total])
+        look += design.total_look() + [("SPAN", (0, -1), (first, -1))]
 
     weights = [0.5] + [(widths or {}).get(i, 1) for i in range(len(headers))]
-    total = sum(weights)
-    table = Table(data, colWidths=[doc.width * w / total for w in weights], repeatRows=1)
-    table.setStyle(TableStyle(design.table_look(2.2 if compact else 3.2, 1.5 if compact else 4)))
+    share = doc.width / sum(weights)
+    table = Table(data, colWidths=[share * w for w in weights], repeatRows=1)
+    table.setStyle(TableStyle(look))
     story.append(table)
+    if any(notes):
+        story.append(Spacer(1, 5))
+        story += [Paragraph(_escape(line), small) for line in notes if line]
     doc.build(story, canvasmaker=design.numbered_canvas(foot or str(title), landscape(A4)))
     return buffer.getvalue()
 
 
-def grid_pdf(*, title, lines, blocks):
+def grid_pdf(*, title, lines, blocks, head=None):
     """Calendar grids, one block after another.
 
     ``blocks`` is a list of ``(heading, header_row, week_rows)``: a heading
     line (a person's name, say), the weekday names, and one list per week of
     cell texts - a cell may hold several lines separated by newlines.
     """
-    from reportlab.lib import colors
     from reportlab.platypus import KeepTogether, Paragraph, Spacer, Table, TableStyle
 
     styles = _styles()
     buffer = io.BytesIO()
     doc, footer = _document(buffer, title)
-    story = [Paragraph(_escape(title), styles["title"])]
+    from common import pdf_design as design
+
+    company, dash, name = str(title).partition(" — ")
+    story = [design.letterhead(doc.width, head or design.Letterhead(company if dash else ""),
+                               title=name if dash else str(title))]
     story += [Paragraph(_escape(line), styles["sub"]) for line in lines]
     story.append(Spacer(1, 6))
     cell = styles["cell"]
@@ -334,8 +352,8 @@ def grid_pdf(*, title, lines, blocks):
                      repeatRows=1)
         grid.setStyle(TableStyle([
             ("FONTNAME", (0, 0), (-1, -1), FONT),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#c3ccd6")),
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8ecf1")),
+            ("GRID", (0, 0), (-1, -1), 0.4, design.color(design.LINE)),
+            ("BACKGROUND", (0, 0), (-1, 0), design.color(design.TINT)),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("TOPPADDING", (0, 1), (-1, -1), 3),
             ("BOTTOMPADDING", (0, 1), (-1, -1), 6),

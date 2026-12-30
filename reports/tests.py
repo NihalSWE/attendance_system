@@ -112,13 +112,11 @@ class AttendanceReportTests(ReportCase):
         self.assertEqual((summary["Late"], summary["Absent"]), (1, 1))
 
     def test_weekly_is_a_grid_from_saturday(self):
-        page = self.open("weekly-attendance", week_start=MONDAY.isoformat())
+        page = self.open("weekly-attendance", week_start=MONDAY.isoformat(), cols="chosen", col=["days", "present"])
         result = page.context["result"]
         self.assertEqual(page.context["f"].first, _week_start(MONDAY))
         self.assertEqual(page.context["f"].first.weekday(), 5)     # Saturday
-        # The usual columns (2026-12-30): the days and six totals.
-        self.assertEqual([column.label for column in result.columns[9:]],
-                         ["Present", "Absent", "Leave", "Late", "Worked hours", "Overtime"])
+        self.assertEqual([column.label for column in result.columns[9:]], ["Present"])
         codes = {row[1]: row[2:9] for row in result.rows}
         monday = (MONDAY - page.context["f"].first).days
         self.assertEqual(codes["Rahim"][monday], "LT")
@@ -126,11 +124,36 @@ class AttendanceReportTests(ReportCase):
         self.assertEqual(codes["Clerk"][monday], "A")
         self.assertIn("LT present, came late", result.legend)
 
+    def test_weekly_opens_without_the_days(self):
+        page = self.open("weekly-attendance", week_start=MONDAY.isoformat())
+        self.assertEqual([column.label for column in page.context["result"].columns[2:]],
+                         ["Working days", "Present", "Absent", "Leave", "Off days", "Late", "Early exits",
+                          "Expected hours", "Worked hours", "Difference", "Overtime"])
+        self.assertFalse({choice.key: choice for choice in page.context["column_choices"]}["days"].on)
+
+    def test_the_pdf_is_on_the_companys_paper_with_a_total(self):
+        type(self.company).objects.filter(pk=self.company.pk).update(
+            phone="8801711000000", email="hr@branch.test", address="Main Road\nDhaka")
+        download = self.open("weekly-attendance", week_start=MONDAY.isoformat(), format="pdf")
+        text = " ".join(pdf_text(download.content).split())
+        for words in (self.company.name, "Main Road, Dhaka", "Phone: +8801711000000", "Email: hr@branch.test",
+                      "Weekly Attendance Report", "Total"):
+            self.assertIn(words, text)
+
+    def test_the_total_row_adds_hours_and_days(self):
+        from reports.builders import Column, total_row
+
+        columns = [Column("Employee"), Column("Present", key="present"), Column("Difference", key="difference"),
+                   Column("Worked", key="worked")]
+        self.assertEqual(total_row(columns, [["A", 2, "-1:30", "9:45"], ["B", 3, "+0:20", "0:30"]]),
+                         ["", 5, "-1:10", "10:15"])
+        self.assertIsNone(total_row([Column("Employee")], [["A"]]))
+
     def test_monthly_opens_with_totals_and_can_show_every_day(self):
         result = self.open("monthly-attendance", **AUGUST).context["result"]
         self.assertEqual([column.label for column in result.columns],
                          ["Employee ID", "Employee", "Working days", "Present", "Absent", "Leave", "Off days",
-                          "Late", "Expected hours", "Worked hours", "Difference", "Overtime"])
+                          "Late", "Early exits", "Expected hours", "Worked hours", "Difference", "Overtime"])
         self.assertFalse(result.grid)
         rahim = dict(zip([column.label for column in result.columns],
                          next(row for row in result.rows if row[1] == "Rahim")))
@@ -142,7 +165,7 @@ class AttendanceReportTests(ReportCase):
     def test_the_columns_button(self):
         page = self.open("weekly-attendance", week_start=MONDAY.isoformat())
         boxes = {choice.key: choice for choice in page.context["column_choices"]}
-        self.assertTrue(boxes["days"].on and boxes["employee"].fixed)
+        self.assertTrue(boxes["present"].on and boxes["employee"].fixed)
         self.assertFalse(boxes["branch"].on)
         self.assertContains(page, "data-report-columns")
         self.assertNotContains(page, "Usual columns")
@@ -158,7 +181,11 @@ class AttendanceReportTests(ReportCase):
         _lines, headers, _rows = xlsx_table(download.content)
         self.assertEqual([h for h in headers if h != "Designation, department"], labels)
         page = self.open("weekly-attendance", week_start=MONDAY.isoformat(), cols="default")
-        self.assertEqual(len(page.context["result"].columns), 2 + 7 + 6)
+        self.assertEqual(len(page.context["result"].columns), 2 + 11)
+        # Sending the form with the usual ticks is not a choice to remember.
+        keys = [choice.key for choice in page.context["column_choices"] if choice.on and not choice.fixed]
+        page = self.open("weekly-attendance", week_start=MONDAY.isoformat(), cols="chosen", col=keys)
+        self.assertEqual(self.client.session["report_columns_2"], {})
 
     def test_the_monthly_pdf_is_compact_and_says_the_legend(self):
         download = self.open("monthly-attendance", format="pdf", **AUGUST)
@@ -198,7 +225,7 @@ class AttendanceReportTests(ReportCase):
         page = self.open("daily-attendance", **DAY)
         self.assertContains(page, '<span class="badge badge--danger">Absent</span>', html=True)
         self.assertContains(page, "report-kpi")
-        grid = self.open("weekly-attendance", week_start=MONDAY.isoformat())
+        grid = self.open("weekly-attendance", week_start=MONDAY.isoformat(), cols="chosen", col=["days", "present"])
         self.assertContains(grid, 'report-code report-code--danger')
         self.assertContains(grid, "No check-out")      # the legend, in words
 
