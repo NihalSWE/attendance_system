@@ -46,11 +46,11 @@ class PayslipPdfTests(tests_basic.EndToEndTests.__mro__[1]):
         for heading in ("Payslip", "Earnings", "Deductions", "Attendance",
                         "Gross earnings", "Total deductions", "Net pay"):
             self.assertIn(heading, text)
-        self.assertIn(f"{record.net_pay:,.2f}", text)
+        self.assertIn(f"{record.net_pay:,.0f}", text)
         with use_company(self.company):
             for line in record.lines.all():
                 self.assertIn(line.code, text)
-                self.assertIn(f"{line.amount:,.2f}", text)
+                self.assertIn(f"{line.amount:,.0f}", text)
                 # Only the ASCII part: a subset font stores "x" and "-" as
                 # glyph codes, so they cannot be read back out of the file -
                 # which is exactly how a Bangla name survives in it.

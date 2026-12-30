@@ -61,6 +61,7 @@ from payroll.models import (
     PayrollRun,
     PenaltyAssessment,
 )
+from payroll.rounding import basis, shown
 from payroll.services import (
     add_adjustment,
     approval_blocker,
@@ -789,7 +790,7 @@ def salary_settings(request):
             return said("danger", f"{department.name} not saved: " + " ".join(reasons))
         if row is None:
             return said("success", f"{department.name}: back to the company's %.")
-        what = f"{policy.plain(row.percent)}% of basic pay" if row.percent is not None else f"{row.amount:,.2f} flat"
+        what = f"{policy.plain(row.percent)}% of basic pay" if row.percent is not None else f"{shown(row.amount)} flat"
         return said("success", f"{department.name}: attendance bonus {what}. Regenerate a month's salary to apply it.")
     elif section == "rules" and rules_form.is_valid():
         values = rules_form.service_values()
@@ -1427,6 +1428,9 @@ def payslip_context(record, *, for_employee=False):
     # Present days and overtime set by hand, as the pay counts them.
     days = counted.as_counted(record.company_id, days)
     lines = list(record.lines.all())
+    snapshot = record.calculation_snapshot or {}
+    for line in lines:
+        line.basis = basis(line, snapshot.get("pay_basis", ""), snapshot.get("base_rate"))
     penalty_list = list(
         PenaltyAssessment.objects.select_related("penalty_rule", "approved_by")
         .prefetch_related("days__attendance_record")

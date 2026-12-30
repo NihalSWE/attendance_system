@@ -149,7 +149,7 @@ class CycleOverrideTests(OvertimeBase):
         self.assertContains(home, "Set overtime hours")
         self.assertContains(home, "a remainder of 40 minutes earns the next block")
         url = reverse("payroll:cycle_overtime", args=[self.slip.pk])
-        self.assertContains(self.client.get(url), "125.00 BDT/hour")
+        self.assertContains(self.client.get(url), "125 BDT/hour")
         response = self.client.post(url, {"hours": "7", "day_off_hours": "0", "reason": "Reviewed"})
         self.assertEqual(response.status_code, 302)
         self.assertContains(self.client.get(reverse("payroll:payroll_home"), {"year": 2026, "month": 8}),

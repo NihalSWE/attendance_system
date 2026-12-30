@@ -32,7 +32,7 @@ class EmployeeListTests(BranchEmployeesBase):
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "clerk")
         self.assertNotContains(page, "Remote")
-        self.assertContains(page, "20,000.00")
+        self.assertContains(page, "20,000")
         self.assertContains(page, self.edit_url(self.clerk))
         self.assertContains(page, reverse("organization:employee_create"))
         # Their sidebar now has the Employees menu.
@@ -44,7 +44,7 @@ class EmployeeListTests(BranchEmployeesBase):
         page = self.client.get(reverse("employee_list"))
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "other")
-        self.assertNotContains(page, "20,000.00")
+        self.assertNotContains(page, "20,000")
         self.assertNotContains(page, self.edit_url(self.other))
         self.assertNotContains(page, reverse("organization:employee_create"))
 
@@ -123,7 +123,7 @@ class EditEmployeeTests(BranchEmployeesBase):
         page = self.client.get(self.edit_url(self.other))
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "Pay is set by")
-        self.assertNotContains(page, "20,000.00")
+        self.assertNotContains(page, "20,000")
         response = self.client.post(self.edit_url(self.other), {
             "section": "salary", "pay_basis": "monthly", "base_rate": "90000",
             "salary_from": "2026-01-01",

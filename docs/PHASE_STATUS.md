@@ -7519,3 +7519,20 @@ Branch `fix/week-filters`, on the user's complaint. No migration.
   still belong to the month it ends in.
 - **Summary** has a "Weekly report" ("Monthly report", or "Attendance report" for
   other dates) button: the report of the same dates and people.
+
+### No decimals anywhere on salary — 2026-12-30
+
+Branch `fix/whole-taka-everywhere`. **Deploy: migrate payroll 0021.**
+
+- **Old drafts**: salaries generated before the whole-taka rule (2026-12-28) kept
+  their paisa. Migration 0021 rounds the lines of drafts (pay up, deductions
+  down) and adds the totals up again; nothing else in them changes. Finalised
+  salaries, and ones waiting for approval, are left alone.
+- **Overtime rate**: an hour of overtime now pays whole taka (41.82 -> 42), so
+  hours x rate is the amount. Applies when a salary is next generated.
+- **Shown without decimals** on Salary by month, Summary, payslips (page and PDF),
+  salary sheet (PDF and Excel), LFA, penalties, bonus and employee pages. Hours read
+  as hours and minutes (0:31, not 0.52). A wage typed with paisa shows as typed in the
+  employee's settings.
+- **Late** on the salary sheet no longer counts absent days with one scan.
+- The errors that stop a salary because of overtime set by hand name the person.

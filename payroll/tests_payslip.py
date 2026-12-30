@@ -49,9 +49,11 @@ class PayslipPageTests(TestCase):
     def test_every_amount_has_thousands_separators(self):
         record, response = self.payslip()
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "30,000.00")  # the monthly salary
-        self.assertContains(response, f"{record.net_pay:,.2f}")
-        self.assertContains(response, f"{record.gross_earnings:,.2f}")
+        self.assertContains(response, "30,000")  # the monthly salary
+        self.assertContains(response, f"{record.net_pay:,.0f}")
+        self.assertContains(response, f"{record.gross_earnings:,.0f}")
+        # No decimal anywhere on it (2026-12-30).
+        self.assertNotRegex(response.content.decode(), r">[^<]*\d\.\d\d[^<]*<")
 
     def test_net_pay_is_the_one_hero_figure(self):
         record, response = self.payslip()
@@ -62,7 +64,7 @@ class PayslipPageTests(TestCase):
         """Two unpaid leave days: the line says two days at a day's pay."""
         _record, response = self.payslip()
         self.assertContains(response, "Unpaid leave days")
-        self.assertContains(response, "2 days × 1,000.00 a day")
+        self.assertContains(response, "2 days × 1,000")
 
     def test_a_penalty_names_its_days_and_can_be_waived_on_a_draft(self):
         self.add_late_rule()

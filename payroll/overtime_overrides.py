@@ -69,13 +69,14 @@ def validate_for_generation(row, employee, records, rules, last):
     if not row.hours and not row.day_off_hours:
         return
     if not rules.pays_overtime or (employee.no_overtime_from and employee.no_overtime_from <= last):
-        raise ValidationError("Overtime is now disallowed for an employee with manual cycle hours. "
+        raise ValidationError(f"Overtime is now disallowed for {employee.full_name}, who has manual cycle hours. "
                               "Return their overtime to attendance before regenerating.")
     if not any(r.attendance_status != "inactive" for r in records):
-        raise ValidationError("An employee with manual overtime has no eligible shift days. "
+        raise ValidationError(f"{employee.full_name} has manual overtime but no days in this salary. "
                               "Return their overtime to attendance before regenerating.")
     if rules.overtime_step and any(hours * 60 % rules.overtime_step for hours in (row.hours, row.day_off_hours)):
-        raise ValidationError("Manual overtime hours no longer match the cycle's blocks. Update the totals first.")
+        raise ValidationError(f"{employee.full_name}: manual overtime hours no longer match the cycle's blocks. "
+                              "Update the totals first.")
 
 
 @transaction.atomic

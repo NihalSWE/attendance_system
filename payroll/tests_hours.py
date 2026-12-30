@@ -144,9 +144,10 @@ class PayTests(SimpleTestCase):
                                         "HOURS": (Decimal("3"), Decimal("300"))})
 
     def test_different_shifts_use_their_own_hourly_rate(self):
-        # 1,100 a day: 137.50 an hour on the 8-hour shift, 100 on the 11-hour one.
+        # 1,100 a day: 137.50 an hour on the 8-hour shift, 100 on the 11-hour one;
+        # an overtime hour is their average x 2 = 237.50, up to 238 (2026-12-30).
         result = self.pay("daily", "1100", [day(8, 2), day(11, 2, shift=LONG)])
-        self.assertEqual(lines(result)["OVERTIME"], (Decimal("4.00"), Decimal("950")))
+        self.assertEqual(lines(result)["OVERTIME"], (Decimal("4.00"), Decimal("952")))
 
     def test_overtime_not_paid_still_makes_up_for_late_hours(self):
         result = self.pay("daily", "800", [day(5), day(8, 4)], rules=rules(overtime_method="none"))

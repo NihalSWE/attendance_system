@@ -103,7 +103,7 @@
                                     {% if component.method == 'percent_of_basic' %}
                                         {{ component.default_percent|floatformat:"-3" }}% of basic
                                     {% else %}
-                                        {{ component.default_amount|money }} a month
+                                        {{ component.default_amount|typed }} a month
                                     {% endif %}
                                 </td>
                                 <td>

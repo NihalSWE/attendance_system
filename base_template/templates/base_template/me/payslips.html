@@ -55,14 +55,14 @@
                                     {{ payslip.payroll_run.payroll_period.start_date|date:"F Y" }}
                                 </td>
                                 <td class="numeric">
-                                    {{ payslip.gross_earnings|money }}
+                                    {{ payslip.gross_earnings|taka }}
                                 </td>
                                 <td class="numeric">
-                                    {{ payslip.total_deductions|money }}
+                                    {{ payslip.total_deductions|taka:"down" }}
                                 </td>
                                 <td class="numeric">
                                     <strong>
-                                        {{ payslip.currency }} {{ payslip.net_pay|money }}
+                                        {{ payslip.currency }} {{ payslip.net_pay|taka }}
                                     </strong>
                                 </td>
                                 <td>

@@ -10,8 +10,10 @@ from decimal import Decimal
 
 from django.urls import reverse
 
+from attendance.models import AttendanceRecord
 from common.tenant import use_company
 from common.tests_exports import pdf_text
+from payroll.rounding import clock, earned
 from payroll import salary_sheet
 from payroll.models import PayGroup, SalarySheetNumber, SalarySheetPad
 from payroll.tests_weekly import WeeklyCase
@@ -79,8 +81,9 @@ class SalarySheetTests(WeeklyCase):
         self.assertEqual(person["SL"], 1)
         self.assertEqual(person["Employee"], self.employee.full_name)
         self.assertEqual((person["Present"], person["Daily Wage"], person["Total Wage"]), (2, 470, 940))
-        self.assertEqual(Decimal(str(person["OT Hour"])), overtime.quantity)
-        self.assertEqual(Decimal(str(person["OT Rate"])), overtime.rate.quantize(Decimal("0.01")))
+        self.assertEqual(person["OT Hour"], clock(overtime.quantity))
+        self.assertEqual(person["OT Rate"], overtime.rate)
+        self.assertEqual(overtime.rate, int(overtime.rate))
         self.assertEqual(Decimal(str(person["OT Amount"])), overtime.amount)
         self.assertEqual(Decimal(str(person["Total Amount"])), record.gross_earnings)
         self.assertEqual(Decimal(str(person["Net Payable"])), record.net_pay)
@@ -89,7 +92,7 @@ class SalarySheetTests(WeeklyCase):
         # Total: the days, the hours and the money, not the rates.
         total = dict(zip(sheet["headers"], sheet["total"]))
         self.assertEqual((total["Present"], total["Daily Wage"], total["OT Rate"]), (2, None, None))
-        self.assertEqual(Decimal(str(total["OT Hour"])), overtime.quantity)
+        self.assertEqual(total["OT Hour"], clock(overtime.quantity))
         self.assertEqual(Decimal(str(total["Net Payable"])), record.net_pay)
         words = salary_sheet.amount_in_words(record.net_pay)
         self.assertIn(f"Amount In Words: {words}", sheet["after"])
@@ -105,8 +108,33 @@ class SalarySheetTests(WeeklyCase):
         [sheet] = salary_sheets(self.download())
         person = dict(zip(sheet["headers"], sheet["rows"][0]))
         rules = rules_for(self.company.pk, D(2026, 8, 8))
-        expected = (Decimal("470") / shift_hours(day) * rules.overtime_multiplier).quantize(Decimal("0.01"))
+        expected = earned(Decimal("470") / shift_hours(day) * rules.overtime_multiplier)
         self.assertEqual((person["OT Hour"], Decimal(str(person["OT Rate"]))), (0, expected))
+
+    def test_a_sheet_never_prints_a_decimal(self):
+        """2026-12-30: even for amounts saved with paisa before the rule."""
+        with use_company(self.company):
+            record = self.run.records.get(employee=self.employee)
+            record.lines.filter(code="OVERTIME").update(quantity=Decimal("0.52"), rate=Decimal("72.7273"),
+                                                        amount=Decimal("37.58"))
+            type(record).objects.filter(pk=record.pk).update(
+                gross_earnings=Decimal("977.58"), total_deductions=Decimal("33.33"), net_pay=Decimal("944.25"))
+        [sheet] = salary_sheets(self.download())
+        person = dict(zip(sheet["headers"], sheet["rows"][0]))
+        self.assertEqual([person[key] for key in ("Total Wage", "OT Hour", "OT Rate", "OT Amount", "Total Amount",
+                                                  "Deductions", "Net Payable")],
+                         [940, "0:31", 73, 38, 978, 33, 945])
+        self.assertNotIn("Paisa", " ".join(map(str, sheet["after"])))
+
+    def test_an_absent_day_is_never_late(self):
+        """2026-12-30: one evening scan left the day absent and 829 minutes late."""
+        [sheet] = salary_sheets(self.download())
+        before = dict(zip(sheet["headers"], sheet["rows"][0]))["Late"]
+        with use_company(self.company):
+            AttendanceRecord.objects.filter(employee=self.employee, work_date__range=(D(2026, 8, 8), D(2026, 8, 14)),
+                                            attendance_status="absent").update(late_minutes=829)
+        [sheet] = salary_sheets(self.download())
+        self.assertEqual(dict(zip(sheet["headers"], sheet["rows"][0]))["Late"], before)
 
     def test_the_code_is_given_once_and_kept(self):
         first = salary_sheets(self.download())[0]["lines"]

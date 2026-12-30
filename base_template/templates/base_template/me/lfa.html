@@ -25,7 +25,7 @@
         <div class="card__body">
             {% if found.ok %}
                 <div class="alert alert--success">
-                    You can claim it{% if found.amount %}: <strong>{{ found.amount|money }} {{ found.currency }}</strong>{% endif %}
+                    You can claim it{% if found.amount %}: <strong>{{ found.amount|taka }} {{ found.currency }}</strong>{% endif %}
                     for {{ found.cycle.0|date:"j M Y" }} – {{ found.cycle.1|date:"j M Y" }}.
                     {% if not found.amount %}Your approver decides the amount.{% endif %}
                 </div>
@@ -56,7 +56,7 @@
                         {% for claim in claims %}
                             <tr>
                                 <td>{{ claim.cycle_start|date:"j M Y" }} – {{ claim.cycle_end|date:"j M Y" }}</td>
-                                <td class="numeric">{% if claim.approved_amount %}{{ claim.approved_amount|money }}{% elif claim.calculated_amount %}{{ claim.calculated_amount|money }}{% else %}—{% endif %}</td>
+                                <td class="numeric">{% if claim.approved_amount %}{{ claim.approved_amount|taka }}{% elif claim.calculated_amount %}{{ claim.calculated_amount|taka }}{% else %}—{% endif %}</td>
                                 <td>
                                     {{ claim.get_status_display }}
                                     {% if claim.decision_note %}<div class="t-faint">{{ claim.decision_note }}</div>{% endif %}

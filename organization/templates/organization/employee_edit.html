@@ -250,7 +250,7 @@
                 </h2>
                 {% if compensation and may.salary_view %}
                     <span class="badge badge--neutral">
-                        {{ compensation.get_pay_basis_display }}, {{ compensation.base_rate|money }} {{ compensation.currency }} since {{ salary_since|date:"d M Y" }}
+                        {{ compensation.get_pay_basis_display }}, {{ compensation.base_rate|typed }} {{ compensation.currency }} since {{ salary_since|date:"d M Y" }}
                     </span>
                 {% elif compensation %}
                     <span class="badge badge--neutral">
@@ -308,7 +308,7 @@
                         Attendance bonus
                     </h2>
                     <span class="badge badge--neutral">
-                        {% if own_bonus.percent is not None %}{{ own_bonus.percent|floatformat:"-2" }}% of basic pay{% elif own_bonus.amount is not None %}{{ own_bonus.amount|money }} flat{% else %}From {{ bonus_from }}{% endif %}
+                        {% if own_bonus.percent is not None %}{{ own_bonus.percent|floatformat:"-2" }}% of basic pay{% elif own_bonus.amount is not None %}{{ own_bonus.amount|typed }} flat{% else %}From {{ bonus_from }}{% endif %}
                     </span>
                 </div>
                 <div class="card__body stack">
@@ -329,7 +329,7 @@
                             </div>
                             {% if compensation and compensation.pay_basis == "monthly" %}
                                 <p class="field__help" data-bonus-same>
-                                    On the monthly salary of {{ compensation.base_rate|money }}: <span data-bonus-same-text>type a % or an amount to see the other.</span>
+                                    On the monthly salary of {{ compensation.base_rate|typed }}: <span data-bonus-same-text>type a % or an amount to see the other.</span>
                                 </p>
                             {% else %}
                                 <p class="field__help">The % is of the pay for the days or hours of that week or month.</p>
@@ -400,7 +400,7 @@
                                             {% endif %}
                                         </td>
                                         <td class="numeric">
-                                            {% if row.percent is not None %}{{ row.percent|floatformat:"-3" }}% of basic{% else %}{{ row.amount|money }}{% endif %}
+                                            {% if row.percent is not None %}{{ row.percent|floatformat:"-3" }}% of basic{% else %}{{ row.amount|typed }}{% endif %}
                                         </td>
                                         <td class="numeric">
                                             {{ row.effective_from|date:"d M Y" }}

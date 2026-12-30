@@ -39,7 +39,7 @@ from common.services import create_validated
 from common.tenant import use_company
 from organization.services import require_structure_manager
 from payroll.models import AttendancePenaltyRule
-from payroll.rounding import deducted
+from payroll.rounding import deducted, shown
 
 Rule = AttendancePenaltyRule
 Status = AttendanceRecord.AttendanceStatus
@@ -463,9 +463,9 @@ def describe_deduction(rule, currency=""):
     elif method == Rule.DeductionMethod.FULL_DAY:
         text = "A full day's pay"
     else:
-        text = f"{Decimal(rule.deduction_value):,.2f} {currency}".strip()
+        text = f"{shown(rule.deduction_value)} {currency}".strip()
     if rule.maximum_deduction:
-        text += f", at most {Decimal(rule.maximum_deduction):,.2f} {currency} a month".rstrip()
+        text += f", at most {shown(rule.maximum_deduction)} {currency} a month".rstrip()
     if rule.exclusive_group:
         text += f" (group {rule.exclusive_group})"
     return text

@@ -14,7 +14,8 @@ from django.utils import timezone
 from common import exports
 from common.tenant import use_company
 from organization.services import require_company_membership
-from payroll.services import _h, money
+from payroll.rounding import deducted, earned, hours_text, shown
+from payroll.services import _h
 
 #: The day counts worth printing, in the order a payslip reads them.
 COUNTS = (
@@ -29,8 +30,8 @@ COUNTS = (
 )
 
 
-def _amount(value, currency):
-    return f"{money(value):,.2f} {currency}"
+def _amount(value, currency, whole=earned):
+    return f"{shown(whole(value))} {currency}"
 
 
 def build_payslip_pdf(context, *, company, by=""):
@@ -52,13 +53,12 @@ def build_payslip_pdf(context, *, company, by=""):
         ["Pay basis", (record.calculation_snapshot or {}).get("pay_basis", "").capitalize()],
         ["Status", record.payroll_run.get_status_display()],
     ]
-    money_columns = (2, 3, 4)
-    headers = ["Code", "Description", "Quantity", "Rate", "Amount"]
+    money_columns = (3,)
+    headers = ["Code", "Description", "Worked out from", "Amount"]
 
     def lines_of(kind):
         return [[line.code, line.description,
-                 line.quantity or "", line.rate or "",
-                 _amount(line.amount, currency)]
+                 line.basis, _amount(line.amount, currency, earned if kind == "earnings" else deducted)]
                 for line in context[kind]]
 
     attendance = [[label, counts.get(key, 0)] for key, label in COUNTS if counts.get(key)]
@@ -74,15 +74,15 @@ def build_payslip_pdf(context, *, company, by=""):
     manual_ot = (record.calculation_snapshot or {}).get("overtime_override")
     if manual_ot:
         attendance.append(["Payable cycle overtime (set by hand)",
-                           f"{manual_ot['hours']} regular hours + {manual_ot['day_off_hours']} day-off hours"])
+                           f"{hours_text(manual_ot['hours'])} regular + {hours_text(manual_ot['day_off_hours'])} on days off"])
     if by_hand:
         attendance.append(["Set by hand", (
             f"{by_hand['present_days']} present days (scans {by_hand['scan_present_days']})"
             if by_hand.get("present_days") is not None
-            else f"{by_hand['hours']} hours (scans {by_hand['scan_hours']})")])
+            else f"{hours_text(by_hand['hours'])} (scans {hours_text(by_hand['scan_hours'])})")])
 
     penalties = [[p.penalty_rule.name if p.penalty_rule_id else "Penalty",
-                  p.get_status_display(), _amount(p.amount, currency)]
+                  p.get_status_display(), _amount(p.deduction_amount, currency, deducted)]
                  for p in context.get("penalties", [])]
 
     sections = [
@@ -94,7 +94,7 @@ def build_payslip_pdf(context, *, company, by=""):
     ]
     summary = [
         ("Gross earnings", _amount(record.gross_earnings, currency)),
-        ("Total deductions", _amount(record.total_deductions, currency)),
+        ("Total deductions", _amount(record.total_deductions, currency, deducted)),
         ("Net pay", _amount(record.net_pay, currency)),
     ]
     now = timezone.localtime()

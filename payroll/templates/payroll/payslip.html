@@ -108,7 +108,7 @@
                     {{ period.start_date|date:"d M Y" }} – {{ period.end_date|date:"d M Y" }}
                 </span>
                 <span class="slip-head__meta">
-                    {{ record.calculation_snapshot.pay_basis|title }} · {{ record.calculation_snapshot.base_rate|money }} {{ record.currency }}
+                    {{ record.calculation_snapshot.pay_basis|title }} · {{ record.calculation_snapshot.base_rate|taka }} {{ record.currency }}
                 </span>
             </div>
         </div>
@@ -120,7 +120,7 @@
                 Gross earnings
             </span>
             <strong>
-                {{ record.gross_earnings|money }}
+                {{ record.gross_earnings|taka }}
             </strong>
             <span class="metric__note">
                 {{ earnings|length }} item{{ earnings|length|pluralize }}
@@ -131,7 +131,7 @@
                 Deductions
             </span>
             <strong>
-                {% if record.total_deductions %}−{% endif %}{{ record.total_deductions|money }}
+                {% if record.total_deductions %}−{% endif %}{{ record.total_deductions|taka:"down" }}
             </strong>
             <span class="metric__note">
                 {{ deductions|length }} item{{ deductions|length|pluralize }}
@@ -142,7 +142,7 @@
                 Net pay
             </span>
             <strong>
-                {{ record.net_pay|money }}
+                {{ record.net_pay|taka }}
             </strong>
             <span class="metric__note">
                 {{ record.currency }} · {{ period.name }}
@@ -179,17 +179,13 @@
                                             Monthly salary
                                         {% elif line.code == "ROUNDING" %}
                                             Net pay rounded up
-                                        {% elif line.code == "DAYS" %}
-                                            {{ line.quantity|floatformat:"-2" }} days × {{ line.rate|money }}
-                                        {% elif line.code == "HOURS" or line.code == "PAID_LEAVE" or line.code == "INCOMPLETE" %}
-                                            {{ line.quantity|floatformat:"-2" }} h × {{ line.rate|money }}
                                         {% else %}
-                                            {{ line.quantity|floatformat:"-2" }} × {{ line.rate|money }}
+                                            {{ line.basis }}
                                         {% endif %}
                                     </span>
                                 </td>
                                 <td class="numeric">
-                                    {{ line.amount|money }}
+                                    {{ line.amount|taka }}
                                 </td>
                             </tr>
                         {% empty %}
@@ -206,7 +202,7 @@
                                 Gross earnings
                             </th>
                             <th class="numeric">
-                                {{ record.gross_earnings|money }}
+                                {{ record.gross_earnings|taka }}
                             </th>
                         </tr>
                     </tfoot>
@@ -262,16 +258,14 @@
                                                 Net pay rounded down
                                             {% elif line.code == "SHORT_MINUTES" %}
                                                 {{ line.quantity|floatformat:"0" }} minutes short of the shift across the month
-                                            {% elif line.code == "SHORT_HOURS" %}
-                                                {{ line.quantity|floatformat:"-2" }} hour{{ line.quantity|pluralize }} × {{ line.rate|money }} an hour
                                             {% else %}
-                                                {{ line.quantity|floatformat:"-2" }} day{{ line.quantity|pluralize }} × {{ line.rate|money }} a day
+                                                {{ line.basis }}
                                             {% endif %}
                                         </span>
                                     {% endif %}
                                 </td>
                                 <td class="numeric">
-                                    −{{ line.amount|money }}
+                                    −{{ line.amount|taka:"down" }}
                                 </td>
                             </tr>
                         {% empty %}
@@ -288,7 +282,7 @@
                                 Total deductions
                             </th>
                             <th class="numeric">
-                                {% if record.total_deductions %}−{% endif %}{{ record.total_deductions|money }}
+                                {% if record.total_deductions %}−{% endif %}{{ record.total_deductions|taka:"down" }}
                             </th>
                         </tr>
                         <tr class="slip-table__net">
@@ -296,7 +290,7 @@
                                 Net pay ({{ record.currency }})
                             </th>
                             <th class="numeric">
-                                {{ record.net_pay|money }}
+                                {{ record.net_pay|taka }}
                             </th>
                         </tr>
                     </tfoot>
@@ -305,7 +299,7 @@
             {% for penalty in penalties %}
                 {% if penalty.status == "waived" %}
                     <p class="slip-waived">
-                        Waived, not deducted: {{ penalty.penalty_rule.name }} ({% for day in penalty.days.all %}{{ day.attendance_record.work_date|date:"d M" }}{% if not forloop.last %}, {% endif %}{% endfor %}), {{ penalty.deduction_amount|money }}{% if penalty.approved_by %} — by {{ penalty.approved_by.email }}{% endif %}
+                        Waived, not deducted: {{ penalty.penalty_rule.name }} ({% for day in penalty.days.all %}{{ day.attendance_record.work_date|date:"d M" }}{% if not forloop.last %}, {% endif %}{% endfor %}), {{ penalty.deduction_amount|taka:"down" }}{% if penalty.approved_by %} — by {{ penalty.approved_by.email }}{% endif %}
                         {% if can_waive %}
                             <form class="slip-line__action no-print" method="post"
                                   action="{% url 'payroll:penalty_unwaive' penalty.pk %}"
@@ -336,7 +330,7 @@
                     {% for adjustment in adjustments %}
                         <div class="row">
                             <span>
-                                {{ adjustment.get_adjustment_type_display }} · {{ adjustment.amount|money }} · {{ adjustment.reason }}
+                                {{ adjustment.get_adjustment_type_display }} · {% if adjustment.adjustment_type == "earning" %}{{ adjustment.amount|taka }}{% else %}{{ adjustment.amount|taka:"down" }}{% endif %} · {{ adjustment.reason }}
                             </span>
                             {% if can_adjust %}
                                 <form method="post" action="{% url 'payroll:payslip_adjustment_remove' adjustment.pk %}">
@@ -411,7 +405,7 @@
                                                 {{ correction.get_adjustment_type_display }} · {{ correction.reason }}
                                             </td>
                                             <td class="numeric">
-                                                {{ correction.amount|money }}
+                                                {% if correction.adjustment_type == "earning" %}{{ correction.amount|taka }}{% else %}{{ correction.amount|taka:"down" }}{% endif %}
                                             </td>
                                             <td>
                                                 {{ correction.target_payroll_period.name }}
@@ -460,7 +454,7 @@
         <div class="card__body">
             {% if record.calculation_snapshot.overtime_override %}
                 {% with ot=record.calculation_snapshot.overtime_override %}
-                    <div class="alert alert--info">Overtime hours set for this cycle: {{ ot.hours }} regular + {{ ot.day_off_hours }} holiday / weekly-off hours{% if not for_employee %}, by {{ ot.by }}: “{{ ot.reason }}”{% endif %}. The earnings above use these payable hours.</div>
+                    <div class="alert alert--info">Overtime hours set for this cycle: {{ ot.hours|hours_text }} regular + {{ ot.day_off_hours|hours_text }} on holidays / weekly offs{% if not for_employee %}, by {{ ot.by }}: “{{ ot.reason }}”{% endif %}. The earnings above use these payable hours.</div>
                 {% endwith %}
             {% endif %}
             {% if record.calculation_snapshot.hours %}
@@ -470,7 +464,7 @@
             {% endif %}
             {% if by_hand %}
                 <div class="alert alert--info">
-                    {% if by_hand.present_days is not None %}Present days set by hand: {{ by_hand.present_days }} (the scans showed {{ by_hand.scan_present_days }}){% else %}Hours set by hand: {{ by_hand.hours }} (the scans showed {{ by_hand.scan_hours }}){% endif %}{% if not for_employee %}, by {{ by_hand.by }}: “{{ by_hand.reason }}”{% endif %}.
+                    {% if by_hand.present_days is not None %}Present days set by hand: {{ by_hand.present_days }} (the scans showed {{ by_hand.scan_present_days }}){% else %}Hours set by hand: {{ by_hand.hours|hours_text }} (the scans showed {{ by_hand.scan_hours|hours_text }}){% endif %}{% if not for_employee %}, by {{ by_hand.by }}: “{{ by_hand.reason }}”{% endif %}.
                 </div>
             {% endif %}
             <dl class="slip-stats">

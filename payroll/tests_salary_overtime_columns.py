@@ -37,14 +37,14 @@ class OvertimeColumnTests(OvertimeBase):
         self.assertEqual((record.table_ot_hours, record.table_ot_pay), (self.hours, self.pay))
         self.assertEqual((page.context["totals"]["ot_hours"], page.context["totals"]["ot_pay"]),
                          (self.hours, self.pay))
-        self.assertContains(page, f"{self.pay:,.2f}")
+        self.assertContains(page, f"{self.pay:,.0f}")
         # Sortable by either.
         for column in ("7", "8"):
             reply = self.client.get(self.url, {**AUGUST, "table": "1", "draw": "2", "start": "0", "length": "25",
                                                "order[0][column]": column, "order[0][dir]": "desc"})
             self.assertEqual(reply.status_code, 200)
             cell = re.sub(r"<[^>]+>", "", reply.json()["data"][0][column]).strip()
-            self.assertEqual(cell, "2" if column == "7" else f"{self.pay:,.2f}")
+            self.assertEqual(cell, "2:00" if column == "7" else f"{self.pay:,.0f}")
 
     def test_by_department_and_the_download(self):
         page = self.client.get(self.url, {**AUGUST, "view": "departments"})
@@ -53,5 +53,4 @@ class OvertimeColumnTests(OvertimeBase):
         reply = self.client.get(self.url, {**AUGUST, "format": "xlsx"})
         [sheet] = salary_sheets(reply.content)
         person = dict(zip(sheet["headers"], sheet["rows"][0]))
-        self.assertEqual((Decimal(str(person["OT Hour"])), Decimal(str(person["OT Amount"]))),
-                         (self.hours, self.pay))
+        self.assertEqual((person["OT Hour"], person["OT Amount"]), ("2:00", self.pay))

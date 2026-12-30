@@ -33,6 +33,11 @@ FIELDS = ("attendance_status", "payable_fraction", "worked_minutes", "shift_minu
           "late_minutes", "early_out_minutes", "calculated_overtime_minutes", "approved_overtime_minutes")
 
 
+def was_late(day):
+    """Late is a day they came: one scan on an absent day is not "late" too."""
+    return bool(day.late_minutes and day.attendance_status in CAME)
+
+
 def _spread(total, weights):
     """``total`` whole minutes shared by ``weights`` (evenly when all are 0)."""
     if not weights:

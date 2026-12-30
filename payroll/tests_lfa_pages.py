@@ -105,7 +105,7 @@ class EmployeePageTests(PageCase):
         self.client.force_login(self.clerk_user)
         page = self.client.get(reverse("me:lfa"))
         self.assertContains(page, "You can claim it")
-        self.assertContains(page, "30,000.00")
+        self.assertContains(page, "30,000")
         self.assertRedirects(self.clerk_claims(), reverse("me:lfa"))
         claim = self.claim()
         self.assertEqual((claim.status, claim.note), ("pending", "Family trip"))

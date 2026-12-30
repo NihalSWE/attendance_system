@@ -59,7 +59,7 @@
                                 <td>{{ claim.employee.full_name }}</td>
                                 <td>{{ claim.cycle_start|date:"j M Y" }} – {{ claim.cycle_end|date:"j M Y" }}</td>
                                 <td class="numeric">
-                                    {% if claim.approved_amount %}{{ claim.approved_amount|money }}{% elif claim.calculated_amount %}{{ claim.calculated_amount|money }}{% else %}<span class="t-faint">Approver decides</span>{% endif %}
+                                    {% if claim.approved_amount %}{{ claim.approved_amount|taka }}{% elif claim.calculated_amount %}{{ claim.calculated_amount|taka }}{% else %}<span class="t-faint">Approver decides</span>{% endif %}
                                 </td>
                                 <td>
                                     {% if claim.payment == "with_salary" %}With salary{% if claim.payroll_adjustment %} · {{ claim.payroll_adjustment.target_payroll_period.name }}{% endif %}{% else %}Separately{% endif %}
