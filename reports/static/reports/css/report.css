@@ -172,8 +172,8 @@
 }
 
 /* A number's heading takes two lines, so the totals fit a laptop's width. */
-.report-table thead th, .report-table tbody td { padding-left: 8px; padding-right: 8px; }
-.report-table thead th.numeric { white-space: normal; min-width: 56px; letter-spacing: .02em; }
+.report-table thead th, .report-table tbody td { padding-left: 5px; padding-right: 5px; }
+.report-table thead th.numeric { white-space: normal; min-width: 50px; letter-spacing: .02em; }
 .report-table--grid thead th.report-day { min-width: 0; padding-left: 2px; padding-right: 2px; }
 .report-table--grid tbody td.report-day { padding-left: 2px; padding-right: 2px; }
 

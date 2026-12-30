@@ -1,16 +1,35 @@
-"""How every printed list looks (2026-12-30): one letterhead, one table.
+"""How every printed document looks (2026-12-30): one letterhead, one table.
 
-A quiet navy-and-grey design that also prints well in black and white: the
-company on the left and the document's name on the right, a strip of the
-important numbers, a dark heading row, light stripes, no boxes round the
-cells. ``common.exports.table_pdf`` (all lists and reports) and
-``payroll.salary_sheet.pdf`` draw from these pieces.
+The company's own paper: its logo, name, address, phone and email across the
+top, the document's name under a rule, then a ruled table that is easy to read
+across and to sign on. ``common.exports.table_pdf`` (all lists and reports)
+and ``payroll.salary_sheet.pdf`` draw from these pieces.
 """
 
-INK, NAVY, BLUE = "#1b2430", "#1e3a5f", "#2f6b9a"
-MUTED, FAINT, LINE = "#5f6b7a", "#9aa5b1", "#d8e0e8"
-SOFT, ZEBRA, TINT = "#eef3f8", "#f7f9fc", "#e3ecf5"
+from dataclasses import dataclass
+
+INK, ACCENT = "#1f2421", "#1d5c47"
+MUTED, LINE = "#66706a", "#bccac2"
+TINT, PALE = "#e4efe9", "#f3f8f5"
 TONES = {"success": "#2f6b34", "warning": "#8a5a0b", "danger": "#b3372b", "info": "#2f5d7c", "neutral": "#7a8490"}
+
+
+@dataclass
+class Letterhead:
+    """What the top of the paper says about the company."""
+
+    name: str = ""
+    address: str = ""
+    contact: str = ""
+    logo_path: str = ""
+
+
+def of_company(company):
+    """The company's letterhead: its choices on Salary > Salary sheet, else its profile."""
+    from payroll.salary_sheet import pad_for
+
+    pad = pad_for(company, weekly=False)
+    return Letterhead(pad.heading, pad.sub_heading, pad.contact, pad.logo_path)
 
 
 def color(value):
@@ -44,62 +63,58 @@ def logo(path, height, width):
         return None
 
 
-def letterhead(width, *, company, address="", title="", subtitle="", extra="", logo_path=""):
-    """Company on the left, the document's name on the right, a navy line under both."""
+def _info(pairs, name, align):
+    from reportlab.platypus import Paragraph
+
+    from common.exports import _escape
+
+    look = style(name, 8.6, align=align, leading=1.4)
+    return [Paragraph(f'<font color="{MUTED}">{_escape(label)} :</font>  <b>{_escape(str(value))}</b>', look)
+            for label, value in pairs if value not in (None, "")] or ""
+
+
+def letterhead(width, head, *, title="", subtitle="", left=(), right=()):
+    """The company across the top - logo at the left, the words in the middle -
+    and under the rule the document's name between ``left`` and ``right``,
+    each a few ``(label, value)``."""
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, Table, TableStyle
 
     from common.exports import FONT, _escape
 
-    left = [Paragraph(_escape(company), style("lh-co", 14, True, ink=NAVY))]
-    if address:
-        left.append(Paragraph(_escape(address), style("lh-ad", 8, ink=MUTED)))
-    right = [Paragraph(_escape(text), look) for text, look in (
-        (title, style("lh-ti", 13, True, 2)), (subtitle, style("lh-su", 9, True, 2, BLUE)),
-        (extra, style("lh-ex", 8, False, 2, MUTED))) if text]
-    picture = logo(logo_path, 15 * mm, 34 * mm)
-    cells, widths = [left, right], [width * 0.52, width * 0.48]
-    if picture is not None:
-        space = picture.drawWidth + 5 * mm
-        cells, widths = [picture] + cells, [space, width * 0.52 - space, width * 0.48]
-    head = Table([cells], colWidths=widths)
-    head.setStyle(TableStyle([
-        ("FONTNAME", (0, 0), (-1, -1), FONT), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-        ("LINEBELOW", (0, 0), (-1, -1), 1.4, color(NAVY))]))
-    return head
+    bare = [("FONTNAME", (0, 0), (-1, -1), FONT), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]
+    words = [Paragraph(_escape(text), look) for text, look in (
+        (head.name, style("lh-name", 18, True, 1, ACCENT, 1.25)),
+        (head.address, style("lh-address", 9, False, 1, INK)),
+        (head.contact, style("lh-contact", 8.4, False, 1, MUTED))) if text]
+    side = 42 * mm
+    top = Table([[logo(head.logo_path, 20 * mm, side - 4 * mm) or "", words, ""]],
+                colWidths=[side, width - 2 * side, side])
+    top.setStyle(TableStyle(bare))
+    name = [Paragraph(_escape(title), style("lh-title", 13, True, 1, INK, 1.25))] if title else []
+    if subtitle:
+        name.append(Paragraph(_escape(subtitle), style("lh-period", 9.4, True, 1, ACCENT)))
+    band = Table([[_info(left, "lh-left", 0), name or "", _info(right, "lh-right", 2)]],
+                 colWidths=[width * 0.34, width * 0.32, width * 0.34])
+    band.setStyle(TableStyle(bare))
+    whole = Table([[top], [band]], colWidths=[width])
+    whole.setStyle(TableStyle(bare + [
+        ("BOTTOMPADDING", (0, 0), (0, 0), 6), ("TOPPADDING", (0, 1), (0, 1), 6), ("BOTTOMPADDING", (0, 1), (0, 1), 7),
+        ("LINEBELOW", (0, 0), (0, 0), 1.8, color(ACCENT))]))
+    return whole
 
 
-#: Words of a number that call for a colour when it is not zero.
-ALERTS = {"Absent": "danger", "Late": "warning", "Present": "success", "Leave": "info"}
+def said(pairs):
+    """A report's few numbers in one line of text."""
+    from reportlab.platypus import Paragraph
 
+    from common.exports import _escape
 
-def numbers(width, pairs, strong=()):
-    """The strip of important numbers: ``(label, value)``; ``strong`` ones on navy."""
-    from reportlab.platypus import Paragraph, Table, TableStyle
-
-    from common.exports import FONT, _escape
-
-    pairs = [(str(label), str(value)) for label, value in pairs]
-    if not pairs:
-        return None
-    value_size = 12 if len(pairs) <= 8 else 10
-    cells, look = [], [
-        ("FONTNAME", (0, 0), (-1, -1), FONT), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("BACKGROUND", (0, 0), (-1, -1), color(SOFT)), ("LINEAFTER", (0, 0), (-2, -1), 3, color("#ffffff"))]
-    for index, (label, value) in enumerate(pairs):
-        dark = label in strong
-        ink = "#ffffff" if dark else TONES[ALERTS[label]] if label in ALERTS and value not in ("0", "") else INK
-        cells.append([Paragraph(_escape(value), style(f"nu-v{index}", value_size, True, ink=ink, leading=1.2)),
-                      Paragraph(_escape(label), style(f"nu-l{index}", 7.2, ink="#dbe6f1" if dark else MUTED))])
-        if dark:
-            look.append(("BACKGROUND", (index, 0), (index, 0), color(NAVY)))
-    strip = Table([cells], colWidths=[width / len(pairs)] * len(pairs))
-    strip.setStyle(TableStyle(look))
-    return strip
+    text = "     ".join(f'<font color="{MUTED}">{_escape(str(label))} :</font> <b>{_escape(str(value))}</b>'
+                        for label, value in pairs)
+    return Paragraph(text.replace("     ", "&nbsp;&nbsp;&nbsp; "), style("said", 8.6)) if text else None
 
 
 def table_look(padding=3.2, side=4):
@@ -108,13 +123,20 @@ def table_look(padding=3.2, side=4):
 
     return [
         ("FONTNAME", (0, 0), (-1, -1), FONT),    # not the table default, Helvetica
-        ("BACKGROUND", (0, 0), (-1, 0), color(NAVY)),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [color("#ffffff"), color(ZEBRA)]),
-        ("LINEBELOW", (0, 1), (-1, -1), 0.4, color(LINE)),
+        ("BACKGROUND", (0, 0), (-1, 0), color(TINT)),
+        ("INNERGRID", (0, 0), (-1, -1), 0.4, color(LINE)),
+        ("BOX", (0, 0), (-1, -1), 0.8, color(ACCENT)),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, color(ACCENT)),
+        ("LINEBELOW", (0, "splitlast"), (-1, "splitlast"), 0.8, color(ACCENT)),     # a page's last row
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), padding), ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
         ("LEFTPADDING", (0, 0), (-1, -1), side), ("RIGHTPADDING", (0, 0), (-1, -1), side),
     ]
+
+
+def total_look():
+    """The last row, adding up the ones above."""
+    return [("BACKGROUND", (0, -1), (-1, -1), color(TINT)), ("LINEABOVE", (0, -1), (-1, -1), 0.8, color(ACCENT))]
 
 
 def name_cell(value, look, under_look):

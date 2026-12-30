@@ -19,7 +19,7 @@ from django.utils import timezone
 from access_control.branch_access import ALL_BRANCHES
 from attendance.models import AttendanceRecord
 from base_template.tables import table_queryset
-from common import exports
+from common import exports, pdf_design
 from common.tenant import use_company
 from organization.models import Branch
 from payroll import counted
@@ -148,7 +148,7 @@ def export_daily_list(request, company_id, daily, fmt):
         content = exports.table_xlsx(title=title, lines=lines, headers=HEADERS, rows=rows,
                                      numeric=numeric, widths={0: 13, 2: 26, 3: 18, 10: 30})
     else:
-        content = exports.table_pdf(title=title, lines=lines, headers=HEADERS, rows=rows,
+        content = exports.table_pdf(title=title, head=pdf_design.of_company(company), lines=lines, headers=HEADERS, rows=rows,
                                     numeric=numeric,
                                     widths={0: 1.1, 2: 1.8, 3: 1.3, 4: 1.1, 10: 2})
 
@@ -205,6 +205,7 @@ def export_calendar(request, membership, employee, calendar, year, month):
              f"times in {company.timezone or 'UTC'}"]
     weeks = [[_cell(day) for day in week] for week in calendar["weeks"]]
     content = exports.grid_pdf(
+        head=pdf_design.of_company(company),
         title=f"{company.name} — Attendance calendar",
         lines=lines, blocks=[("", list(calendar["weekday_names"]), weeks)],
     )

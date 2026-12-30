@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from access_control.branch_access import ALL_BRANCHES
 from base_template.tables import table_queryset
-from common import exports
+from common import exports, pdf_design
 from employees.models import Employee, EmployeeCompensation
 from organization.services import require_company_membership
 
@@ -131,7 +131,7 @@ def export_employees(request, listing, fmt):
         content = exports.table_xlsx(title=title, lines=lines, headers=headers, rows=rows,
                                      numeric=numeric, widths={1: 28, 3: 22, 4: 22})
     else:
-        content = exports.table_pdf(title=title, lines=lines, headers=headers, rows=rows,
+        content = exports.table_pdf(title=title, head=pdf_design.of_company(company), lines=lines, headers=headers, rows=rows,
                                     numeric=numeric, widths={0: 0.9, 1: 1.8, 3: 1.4, 4: 1.4})
 
     exports.record(actor=request.user, membership=membership, page="employees", fmt=fmt,

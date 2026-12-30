@@ -15,7 +15,7 @@ from django.utils.text import slugify
 #: The address parameter, and the hidden field that says "the box was sent"
 #: (every tick taken off sends no ``col`` at all).
 PARAM, SENT = "col", "cols"
-SESSION = "report_columns"
+SESSION = "report_columns_2"        # 2: the week's days became a choice too
 #: Never taken off: a row without its person says nothing.
 ALWAYS = ("employee-id", "name", "employee", "date")
 
@@ -57,8 +57,13 @@ def chosen(request, slug, result):
         return defaults(result)
     if request.GET.get(SENT) or PARAM in request.GET:
         asked = [key for key in request.GET.getlist(PARAM) if key in known]
-        if hasattr(request, "session") and saved.get(slug) != asked:
-            request.session[SESSION] = {**saved, slug: asked}
+        if hasattr(request, "session"):
+            # The filter form always sends its ticks: the usual ones are no choice.
+            kept = {name: keys for name, keys in saved.items() if name != slug}
+            if set(asked) - set(ALWAYS) != set(defaults(result)) - set(ALWAYS):
+                kept[slug] = asked
+            if kept != saved:
+                request.session[SESSION] = kept
         return asked
     if slug in saved:
         return [key for key in saved[slug] if key in known]

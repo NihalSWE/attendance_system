@@ -4,11 +4,10 @@ PDF and as an Excel file, one sheet per department.
 The "pad" (``SalarySheetPad``, Salary -> Salary sheet) is the company's own
 header and footer, all optional:
 
-- **Top of every page**: logo, company and address on the left; the sheet's
-  title ("Weekly Wage"), "From 21 Nov 2026 To 26 Nov 2026" and the sheet's code
-  ("Wage Code : WW-2611-000021") on the right; "Department : ..." under them.
-- **The numbers of the department**: people, present days, overtime hours,
-  gross, deductions, net payable (2026-12-30).
+- **Top of every page**: the logo, and the company's name, address, phone and
+  email in the middle; under the rule the sheet's title ("Weekly Wage") and
+  "From 21 Nov 2026 To 26 Nov 2026", between "Department : ..." and the
+  sheet's code ("Wage Code : WW-2611-000021").
 - **The table** (``COLUMNS``): the company picks its columns on Salary ->
   Salary sheet; without a choice it is ``USUAL``. A Total row; "Amount In Words".
 - **After the table**: the signature lines (Prepared By, Checked By, ...).
@@ -98,6 +97,7 @@ class Pad:
     logo_path: str = ""
     heading: str = ""
     sub_heading: str = ""
+    contact: str = ""           # phone, email, registration numbers
     title: str = ""
     code_label: str = ""
     code_prefix: str = ""
@@ -135,6 +135,16 @@ def default_heading(company):
     return company.name, address
 
 
+def default_contact(company):
+    """The profile's phone, email and numbers, on one line; what is empty is left out."""
+    phone = (company.phone or "").strip()
+    if phone.startswith("880"):
+        phone = f"+{phone}"
+    return "   |   ".join(f"{label}: {value.strip()}" for label, value in (
+        ("Phone", phone), ("Email", company.email or ""), ("Reg. No", company.registration_number or ""),
+        ("TIN/BIN", company.tax_identifier or "")) if value.strip())
+
+
 def pad_for(company, weekly):
     row = saved_pad(company.pk)
     name, address = default_heading(company)
@@ -146,6 +156,7 @@ def pad_for(company, weekly):
         heading=row.heading or name,
         # The second line: their own, else the profile's address (as on the client's sheet).
         sub_heading=row.sub_heading or address,
+        contact=default_contact(company),
         title=(row.weekly_title if weekly else row.monthly_title) or "",
         code_label=(row.weekly_code_label if weekly else row.monthly_code_label) or "Code",
         code_prefix=((row.weekly_code_prefix if weekly else row.monthly_code_prefix) or "").strip(),
@@ -186,7 +197,6 @@ class Sheet:
     rows: list              # one dict per person, by column key
     totals: dict
     columns: list           # the SheetColumns this sheet prints
-    summary: list = field(default_factory=list)     # (label, value) over the table
 
 
 def _hourly_rates(company_id, run, records):
@@ -320,10 +330,7 @@ def build(company_id, run, by_department, pad, year, month):
             department=group["name"], branch=group["branch"],
             code=code_for(company_id, run.payroll_period, run.pay_group, group["id"], pad.code_prefix, year, month),
             rate_header=RATE_HEADERS.get(next(iter(bases)), "Rate") if len(bases) == 1 else "Rate",
-            rows=rows, totals=totals, columns=columns_for(pad, rows),
-            summary=[("People", len(rows)), ("Present days", _shown(totals["present"])),
-                     ("Overtime hours", _shown(totals["ot_hours"])), ("Total amount", _shown(totals["gross"])),
-                     ("Deductions", _shown(totals["deductions"])), ("Net payable", _shown(totals["net"]))]))
+            rows=rows, totals=totals, columns=columns_for(pad, rows)))
     return sheets
 
 
@@ -381,9 +388,10 @@ def pdf(pad, sheets, period, document_title):
     width = page_w - 2 * margin
 
     def head_of(sheet):
-        code = f"{pad.code_label} : {sheet.code}" if sheet.code else ""
-        return design.letterhead(width, company=pad.heading, address=pad.sub_heading, title=pad.title,
-                                 subtitle=period_line(period), extra=code, logo_path=pad.logo_path)
+        return design.letterhead(
+            width, design.Letterhead(pad.heading, pad.sub_heading, pad.contact, pad.logo_path), title=pad.title,
+            subtitle=period_line(period), left=[("Department", sheet.department), ("Branch", sheet.branch)],
+            right=[(pad.code_label, sheet.code), ("People", len(sheet.rows))])
 
     # Every page starts with the letterhead: as tall as the tallest one.
     header_h = max((head_of(sheet).wrap(width, page_h)[1] for sheet in sheets), default=20 * mm)
@@ -409,12 +417,6 @@ def pdf(pad, sheets, period, document_title):
         head = head_of(sheet)
         _w, height = head.wrap(width, page_h)
         head.drawOn(canvas, margin, page_h - margin + 2 * mm - height)
-        where = f"<b>Department :</b>  {_escape(sheet.department)}"
-        if sheet.branch:
-            where += f'  <font color="{design.MUTED}">· {_escape(sheet.branch)}</font>'
-        place = Paragraph(where, design.style("dept", 9.5))
-        _w, down = place.wrap(width, 20 * mm)
-        place.drawOn(canvas, margin, page_h - margin + 2 * mm - height - 5 - down)
         canvas.restoreState()
 
     # Fewer columns, larger type.
@@ -423,7 +425,7 @@ def pdf(pad, sheets, period, document_title):
         found = {key: design.style(f"c{key}", type_size, align=align) for key, align in (("c", 1), ("l", 0), ("r", 2))}
         found.update({f"b{key}": design.style(f"b{key}", type_size, True, align)
                       for key, align in (("c", 1), ("l", 0), ("r", 2))})
-        found.update({f"h{key}": design.style(f"h{key}", type_size - 0.5, True, align, "#ffffff", 1.15)
+        found.update({f"h{key}": design.style(f"h{key}", type_size - 0.5, True, align, design.ACCENT, 1.15)
                       for key, align in (("c", 1), ("l", 0), ("r", 2))})
         found["under"] = design.style("under", type_size - 1.4, ink=design.MUTED, leading=1.2)
         return found
@@ -450,28 +452,20 @@ def pdf(pad, sheets, period, document_title):
         total[0] = Paragraph("Total", looks["bl"])
         data.append(total)
         table = Table(data, colWidths=[column.width * mm * scale for column in columns], repeatRows=1)
-        look = design.table_look(4, 3) + [
+        look = design.table_look(4, 3) + design.total_look() + [
             ("TOPPADDING", (0, 0), (-1, 0), 5), ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
-            ("SPAN", (0, -1), (first_total - 1, -1)),
-            ("BACKGROUND", (0, -1), (-1, -1), design.color(design.TINT)),
-            ("LINEABOVE", (0, -1), (-1, -1), 1, design.color(design.NAVY)),
-            ("LINEBELOW", (0, -1), (-1, -1), 1, design.color(design.NAVY))]
+            ("SPAN", (0, -1), (first_total - 1, -1))]
         for index, column in enumerate(columns):
             if column.key == "net":
-                look.append(("BACKGROUND", (index, 1), (index, -2), design.color(design.SOFT)))
-            elif column.key in ("remarks", "signature"):
-                # Room to write: a line each side, so one signature stays in its own box.
-                look.append(("LINEBEFORE", (index, 1), (index, -2), 0.4, design.color(design.LINE)))
+                look.append(("BACKGROUND", (index, 1), (index, -2), design.color(design.PALE)))
         table.setStyle(TableStyle(look))
         words = Table([[Paragraph(f'<font color="{design.MUTED}">Amount In Words:</font>  '
                                   f"<b>{_escape(amount_in_words(sheet.totals['net']))}</b>",
                                   design.style("words", 9.5))]], colWidths=[width])
         words.setStyle(TableStyle([
-            ("FONTNAME", (0, 0), (-1, -1), FONT), ("BACKGROUND", (0, 0), (-1, -1), design.color(design.ZEBRA)),
-            ("LINEBEFORE", (0, 0), (0, -1), 2.5, design.color(design.NAVY)), ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("FONTNAME", (0, 0), (-1, -1), FONT), ("LEFTPADDING", (0, 0), (-1, -1), 0),
             ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
-        story += [Section(sheet), design.numbers(width, sheet.summary, strong=("Net payable",)), Spacer(1, 3 * mm),
-                  table, Spacer(1, 4 * mm)]
+        story += [Section(sheet), table, Spacer(1, 2 * mm)]
         end = [words]
         if pad.signatures:
             gap = 6 * mm
@@ -496,7 +490,7 @@ def pdf(pad, sheets, period, document_title):
 
     buffer = io.BytesIO()
     doc = BaseDocTemplate(buffer, pagesize=size, leftMargin=margin, rightMargin=margin,
-                          topMargin=margin + header_h + 7 * mm, bottomMargin=14 * mm,
+                          topMargin=margin + header_h, bottomMargin=14 * mm,
                           title=document_title, author=pad.heading, initialFontName=FONT)
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="sheet",
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
@@ -518,7 +512,7 @@ def xlsx(pad, sheets, period):
     book = Workbook()
     book.remove(book.active)
     thin = Side(style="thin", color="C3CDD8")
-    navy, tint = PatternFill("solid", fgColor="1E3A5F"), PatternFill("solid", fgColor="E3ECF5")
+    shade, tint = PatternFill("solid", fgColor="E4EFE9"), PatternFill("solid", fgColor="E4EFE9")
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
     used = set()
     for sheet in sheets:
@@ -548,7 +542,7 @@ def xlsx(pad, sheets, period):
             cell.alignment = Alignment(horizontal="center")
             row += 1
 
-        for text, size, bold in ((pad.heading, 14, False), (pad.sub_heading, 9, False), (pad.title, 12, True),
+        for text, size, bold in ((pad.heading, 15, True), (pad.sub_heading, 9, False), (pad.contact, 9, False), (pad.title, 12, True),
                                  (period_line(period), 10, True)):
             if text:
                 centred(text, size, bold)
@@ -575,7 +569,7 @@ def xlsx(pad, sheets, period):
         titles.insert(at, DESIGNATION.label)
         for index, text in enumerate(titles, start=1):
             cell = ws.cell(row=row, column=index, value=text)
-            cell.font, cell.fill = Font(bold=True, color="FFFFFF"), navy
+            cell.font, cell.fill = Font(bold=True, color="1D5C47"), shade
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             cell.border = box
         ws.row_dimensions[row].height = 30

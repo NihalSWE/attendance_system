@@ -7485,3 +7485,20 @@ Salary > Salary sheet picks other columns.
 click to the hidden native select, so the browser's own list opened too. The
 "Placed after this month began" picker is fixed, and `forms.js` guards every
 other one.
+
+### PDFs on the company's own paper; the week's days optional — 2026-12-30
+
+Branch `feature/pdf-letterhead`, on the user's review of the entry above. No migration.
+
+- **Letterhead** on every list, report, calendar and salary sheet PDF: the
+  company's logo at the left; name, address, phone, email and registration
+  numbers in the middle (from the company profile, or Salary > Salary sheet);
+  under the rule the document's name and period between Branch / Department
+  and the code or date.
+- **Our own style**: a ruled table with a pale green heading, no dark bars and
+  no number boxes. The weekly, monthly and custom reports end in a Total row.
+- **Weekly report**: opens like the monthly one, with every important total
+  (Early exits added to both). The seven days are one tick, "Each day", under
+  Columns. Sending the filter form with the usual ticks is not remembered as a
+  choice any more.
+- The logo is a file: a database copied without the `media` folder prints none.
