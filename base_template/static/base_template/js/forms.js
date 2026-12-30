@@ -36,6 +36,15 @@ document.addEventListener("DOMContentLoaded", function () {
                 placeholder: $el.data("placeholder") || null,
                 allowClear: !$el.prop("required") && !$el.prop("multiple")
             });
+            // A <label> round the field passes each click on to the hidden
+            // native select, and the browser then opens its own list over ours
+            // (2026-12-30): the click stays with our box.
+            $el.closest("label").on("click", function (event) {
+                event.preventDefault();
+                if (!$(event.target).closest(".select2-container").length) {
+                    $el.next(".select2-container").find(".select2-selection").trigger("focus");
+                }
+            });
         });
     }
     // Lists that follow another field (2026-10-26; inventory/forms.py

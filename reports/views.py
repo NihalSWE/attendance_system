@@ -20,6 +20,7 @@ from organization.access_services import branch_choices, people
 from organization.models import Department
 from organization.views import _company_or_redirect
 from reports import cells as report_cells
+from reports import columns as report_columns
 from reports import filters as report_filters
 from reports.access import report_scope
 from reports.builders import Context
@@ -80,6 +81,12 @@ def report(request, slug):
                                       scope=scope, filters=f))
         described = _described(f, choices)
 
+    # Only the chosen columns, on the page and in its downloads alike.
+    keys = report_columns.chosen(request, slug, result)
+    column_choices = report_columns.choices(result, keys)
+    default_columns = set(keys) == set(report_columns.defaults(result))
+    result = report_columns.narrowed(result, keys)
+
     fmt = request.GET.get("format")
     if fmt in exports.FORMATS:
         return _download(request, report, result, f, described, membership, fmt)
@@ -88,6 +95,9 @@ def report(request, slug):
     # sorted, numbered pages - over the report's rows (base_template.tables).
     page = paginate_rows(request, result.rows, columns=len(result.columns))
     query = request.GET.copy()
+    # The downloads and the arrows ask for the columns shown, said once.
+    query.pop(report_columns.SENT, None)
+    query.setlist(report_columns.PARAM, [] if default_columns else keys)
     for drop in ("page", "per_page", "table_q", "table", "draw", "start", "length",
                  "format", "search[value]"):
         query.pop(drop, None)
@@ -107,6 +117,8 @@ def report(request, slug):
         "report": report,
         "result": result,
         "page": page,
+        "column_choices": column_choices,
+        "default_columns": default_columns,
         # Each cell drawn for the page: badges, day letters, faint zeros.
         "cells": report_cells.rows(page.object_list, result.columns),
         "f": f,
@@ -193,13 +205,43 @@ def _download(request, report, result, f, described, membership, fmt):
     numeric = [i for i, column in enumerate(result.columns) if column.numeric]
     widths = {i: column.weight for i, column in enumerate(result.columns)}
     if fmt == exports.XLSX:
+        # What stands small under a name gets a column of its own in Excel.
+        named = next((i for i, column in enumerate(result.columns)
+                      if any(getattr(row[i], "under", "") for row in rows)), None)
+        if named is not None:
+            at = named + 1
+            headers.insert(at, "Designation, department")
+            rows = [[*row[:at], getattr(row[named], "under", ""), *row[at:]] for row in rows]
+            numeric = [i + (i >= at) for i in numeric]
+            widths = {i + (i >= at): w for i, w in widths.items()} | {at: 2}
         content = exports.table_xlsx(title=title, lines=lines, headers=headers,
                                      rows=rows, numeric=numeric,
                                      widths={i: max(6, int(w * 12)) for i, w in widths.items()})
     else:
-        content = exports.table_pdf(title=title, lines=lines, headers=headers,
-                                    rows=rows, numeric=numeric, widths=widths,
-                                    compact=result.grid)
+        from payroll.salary_sheet import pad_for
+        from reports.builders import CODE_TONE, STATUS_TONE
+
+        # The company's letterhead, as on its salary sheet.
+        pad = pad_for(company, weekly=False)
+        codes = {i for i, column in enumerate(result.columns) if column.kind == "code"}
+        statuses = {i for i, column in enumerate(result.columns) if column.kind == "status"}
+
+        def tones(column, text):
+            if column in codes:
+                return CODE_TONE.get(text.rstrip("*"), "neutral") if text else ""
+            return STATUS_TONE.get(text.removesuffix(" (by hand)"), "") if column in statuses else ""
+
+        # A grid's day stands over its number; a nought is a quiet dash.
+        headers = [label.replace(" ", "\n", 1) if i in codes else label for i, label in enumerate(headers)]
+        quiet = {i for i, column in enumerate(result.columns) if column.kind in ("number", "duration")}
+        rows = [["–" if i in quiet and str(value) in ("0", "0:00") else value for i, value in enumerate(row)]
+                for row in rows]
+        filters_said = [part for part in described if not part.startswith("Period: ")]
+        content = exports.table_pdf(
+            title=f"{pad.heading or company.name} — {report.title}", subtitle=f.label, address=pad.sub_heading,
+            logo_path=pad.logo_path, summary=result.summary, foot=lines[2],
+            lines=[" · ".join(filters_said)] + lines[3:], headers=headers, rows=rows, numeric=numeric,
+            widths=widths, compact=len(headers) > 20, tones=tones)
     exports.record(actor=request.user, membership=membership, page=f"report:{report.slug}",
                    fmt=fmt, filters={"described": described}, count=len(rows))
     name = exports.filename(report.slug, company.name, f.slug(), fmt)

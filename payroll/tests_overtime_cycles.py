@@ -153,7 +153,13 @@ class CycleOverrideTests(OvertimeBase):
         response = self.client.post(url, {"hours": "7", "day_off_hours": "0", "reason": "Reviewed"})
         self.assertEqual(response.status_code, 302)
         self.assertContains(self.client.get(reverse("payroll:payroll_home"), {"year": 2026, "month": 8}),
-                            "Overtime totals or rules changed")
+                            "Set overtime hours")
+        # 2026-12-30: the draft follows at once - no "generate again" needed.
+        with use_company(self.company):
+            slip = self.run.records.get(employee=self.employee)
+            self.assertEqual(slip.lines.get(code="OVERTIME").quantity, Decimal(7))
+        self.assertEqual(overtime_overrides.changed_since(self.company.pk, self.run), 0)
+        url = reverse("payroll:cycle_overtime", args=[slip.pk])
         self.assertEqual(self.client.post(url, {"action": "revert", "reason": "Use scans"}).status_code, 302)
 
     def test_foreign_company_payslip_is_not_found(self):

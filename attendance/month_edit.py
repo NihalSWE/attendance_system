@@ -27,6 +27,7 @@ from common.exceptions import NotInThisCompany
 from common.tenant import use_company
 from employees.models import Employee
 from organization.views import _company_or_redirect
+from payroll import counted
 
 Status = AttendanceRecord.AttendanceStatus
 CHOICES = ((Status.PRESENT, "Present"), (Status.ABSENT, "Absent"))
@@ -170,6 +171,7 @@ def attendance_month_edit(request, employee_id, year, month):
         "employee": employee, "year": year, "month": month,
         "company_tz": membership.company.timezone or "UTC",
         "month_name": calendar.month_name[month], "rows": rows, "totals": _totals(rows),
+        "by_hand": counted.notes(company_id, employee_id, first, last),
         "choices": CHOICES, "reason": reason, "reason_error": errors.get("reason", ""),
         "has_errors": bool(errors),
         "previous_url": reverse("attendance:attendance_month_edit",

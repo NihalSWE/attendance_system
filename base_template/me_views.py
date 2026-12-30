@@ -35,6 +35,7 @@ from employees.models import Employee, EmployeeAssignment
 from leaves.models import LeaveDay, LeaveRequest
 from organization.employee_login import ROLE_LABELS
 from organization.models import Branch
+from payroll import counted
 from payroll.models import PayrollRun
 from payroll.views import payslip_context, payslip_records
 from scheduling.calendar import WorkCalendar
@@ -219,6 +220,7 @@ def my_attendance_day(request, on):
         )
         detail = None
         if record is not None:
+            [record] = counted.as_counted(request.company_id, [record])
             detail = month_view.build_day_detail(record=record, company_timezone=_company_tz(request))
             detail["employee"] = employee
     return render(request, "attendance/includes/day_panel.html", {"on": on, "detail": detail})

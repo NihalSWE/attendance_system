@@ -22,11 +22,12 @@ written after it).
 
 import datetime
 import zoneinfo
+from collections import Counter
 from dataclasses import dataclass
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.utils import timezone
 
 from access_control.branch_access import ALL_BRANCHES as ALL_ATTENDANCE
@@ -45,6 +46,7 @@ from employees.models import Employee, EmployeeAssignment, EmployeeCompensation
 from employees.services import terminate_employee
 from organization import employee_login
 from organization.employee_edit_services import get_employee_for_edit, is_company_wide
+from payroll import counted
 
 #: What ending employment can be recorded as. Suspension is not an ending.
 ENDING_STATUSES = (
@@ -202,12 +204,9 @@ def employee_history(*, actor, company_id, employee_id):
                 month_records, may["attendance"], field="branch",
                 department_field="employee_assignment__department",
             )
-        month_counts = dict(
-            month_records
-            .values_list("attendance_status")
-            .annotate(total=Count("pk"))
-            .values_list("attendance_status", "total")
-        )
+        # As the salary counts them: present days set by hand included.
+        month_counts = Counter(
+            day.attendance_status for day in counted.as_counted(company_id, list(month_records)))
         events = AuditLog.objects.select_related("actor_user").filter(
             object_app="employees", object_model="employee",
             object_id=str(employee.pk),

@@ -399,8 +399,10 @@ def export(report, result, rows, f, described, membership, fmt, user):
                                      widths={i: max(8, int(w * 12)) for i, w in widths.items()})
     else:
         shown = [[display(v, c) for v, c in zip(row, result.columns)] for row in rows]
-        content = exports.table_pdf(title=title, lines=lines, headers=headers, rows=shown, numeric=numeric,
-                                    widths=widths, compact=len(headers) > 11)
+        # The totals are the strip of numbers above the table (common/pdf_design.py).
+        said = [line for index, line in enumerate(lines) if not (result.summary and index == 1)]
+        content = exports.table_pdf(title=title, lines=said, headers=headers, rows=shown, numeric=numeric,
+                                    widths=widths, compact=len(headers) > 14, summary=result.summary)
     exports.record(actor=user, membership=membership, page=f"inventory-report:{report.slug}",
                    fmt=fmt, filters={"described": described}, count=len(rows))
     return exports.response(content, fmt, exports.filename(report.slug, company.name, f.slug(), fmt))

@@ -718,7 +718,7 @@
                 <div class="card__body">
                     <div class="day-strip" aria-label="Each day of the month">
                         {% for day, code in summary.days %}
-                            <span class="day-strip__day day-strip__day--{{ code|default:'none'|lower }}" title="{{ day|date:'D j M' }}{% if code %}: {{ code }}{% endif %}">
+                            <span class="day-strip__day day-strip__day--{{ code|default:'none'|cut:'*'|lower }}" title="{{ day|date:'D j M' }}{% if code %}: {{ code }}{% endif %}">
                                 <span class="day-strip__num">{{ day.day }}</span>
                                 <span class="day-strip__code">{{ code|default:"·" }}</span>
                             </span>

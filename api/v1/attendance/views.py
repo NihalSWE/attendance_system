@@ -29,6 +29,7 @@ from attendance.models import AttendanceCorrection, AttendanceRecord
 from attendance.services import _is_locked, locked_ranges, month_bounds, refresh
 from employees.models import Employee
 from organization.access_services import people
+from payroll import counted
 from tenants.models import Company
 
 AREA = "attendance"
@@ -102,9 +103,9 @@ class AttendanceView(ApiView):
     read_scope, write_scope = "attendance:read", "attendance:write"
     throttle_scope = "write"
 
-    def page(self, request, rows, build, serializer):
+    def page(self, request, rows, build, serializer, by_hand=None):
         paginator = StandardPagination()
-        chunk = paginator.paginate_queryset(rows, request, view=self)
+        chunk = counted.merge(paginator.paginate_queryset(rows, request, view=self), by_hand)
         return paginator.get_paginated_response(serializer([build(r) for r in chunk],
                                                            many=True).data)
 
@@ -158,7 +159,7 @@ class DailyListView(AttendanceView):
     )
     def get(self, request):
         daily = _daily(request, late_only=False)
-        return self.page(request, daily["queryset"], _day_out, s.DaySerializer)
+        return self.page(request, daily["queryset"], _day_out, s.DaySerializer, daily["by_hand"])
 
 
 class LateListView(AttendanceView):
@@ -178,7 +179,7 @@ class LateListView(AttendanceView):
     )
     def get(self, request):
         daily = _daily(request, late_only=True)
-        return self.page(request, daily["queryset"], _day_out, s.DaySerializer)
+        return self.page(request, daily["queryset"], _day_out, s.DaySerializer, daily["by_hand"])
 
 
 class ExportView(AttendanceView):

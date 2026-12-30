@@ -976,7 +976,7 @@ def period_records(company_id, first, last, pay_group=None, employee_ids=None, g
 
 
 def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=None,
-                     pay_group=None, week=None, progress=None):
+                     pay_group=None, week=None, progress=None, employee_ids=None):
     """Recalculate the month's attendance, then (re)build its draft salary run.
 
     With ``pay_group`` and ``week`` (a day in it), the weekly pay group's run
@@ -988,6 +988,11 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
     people whose placement at the end of the month is in those branches are
     rebuilt; everybody else's draft payslip stays exactly as it was. The run
     stays one per month for the company, finalised once by the owner or admin.
+
+    ``employee_ids`` (2026-12-30, payroll/refresh.py): only these people's
+    payslips are worked out again after a change by hand. The change was
+    allowed where it was made, so this asks for no salary access of its own;
+    no page passes it.
 
     ``progress(stage, done, total)``, if given, is told how far it is: stage
     "attendance" per person recalculated, then "salary" per payslip
@@ -1002,7 +1007,13 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
             raise ValidationError("A weekly pay group's week is generated for the whole company.")
         first, last = paygroups.week_of(pay_group, week)
         year, month = last.year, last.month
-    if branch_ids is None:
+    if employee_ids is not None:
+        membership = require_company_membership(actor, company_id)
+        employee_ids = set(employee_ids)
+        if pay_group is None:
+            first, last = periods.bounds(company_id, year, month)
+        recalculate(company_id, employee_ids=employee_ids, start=first, end=last)
+    elif branch_ids is None:
         # The whole month: the owner/admin, or the payroll manager, who
         # prepares salary in every branch.
         membership, prepare = salary_branches(actor, company_id, "salary.prepare")
@@ -1061,7 +1072,10 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
                 "generating it again."
             )
 
-        records_by_employee, weekly_days = period_records(company_id, first, last, pay_group, groups=groups)
+        records_by_employee, weekly_days = period_records(company_id, first, last, pay_group, groups=groups,
+                                                          employee_ids=employee_ids)
+        # A branch's people, or the ones just changed: the rest stay as they are.
+        partial = branch_ids is not None or employee_ids is not None
         if branch_ids is not None:
             # A branch's own salary: the people placed there at the month's end.
             records_by_employee = {
@@ -1086,7 +1100,7 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
         else:
             # Regenerating a draft replaces it: all of it, or a branch's people.
             replaced = run.records.all()
-            if branch_ids is not None:
+            if partial:
                 replaced = replaced.filter(employee_id__in=rebuilt)
                 previous_skipped = {
                     int(employee_id): name
@@ -1100,7 +1114,7 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
         proposed = PenaltyAssessment.objects.filter(
             payroll_period=period, status=PenaltyAssessment.Status.PROPOSED
         )
-        if branch_ids is not None:
+        if partial:
             proposed = proposed.filter(employee_id__in=rebuilt)
         PenaltyAssessmentAttendance.objects.filter(penalty_assessment__in=proposed).delete()
         proposed.delete()
@@ -1304,9 +1318,11 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
         penalty_totals = PenaltyAssessment.objects.filter(
             payroll_period=period, status=PenaltyAssessment.Status.PROPOSED
         ).aggregate(count=Count("pk"), amount=Sum("deduction_amount"))
-        run.generated_by = actor
-        run.policy_version = rules.version
-        run.calculation_finished_at = timezone.now()
+        before = run.totals_snapshot or {}
+        if employee_ids is None:
+            run.generated_by = actor
+            run.policy_version = rules.version
+            run.calculation_finished_at = timezone.now()
         run.totals_snapshot = {
             "employees": totals["employees"],
             "gross": str(money(totals["gross"] or 0)),
@@ -1321,6 +1337,10 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
             "penalty_amount": str(money(penalty_totals["amount"] or 0)),
             "penalty_rules": [f"{rule.code} v{rule.version}" for rule in penalty_rules],
         }
+        if employee_ids is not None:
+            # What describes the whole run stays as it was generated.
+            run.totals_snapshot.update({key: before[key] for key in (
+                "on_monthly_salary", "rules", "penalty_rules") if key in before})
         run.updated_by = actor
         run.save()
         after = dict(run.totals_snapshot)
@@ -1328,7 +1348,9 @@ def generate_payroll(*, actor, company_id, year=None, month=None, branch_ids=Non
             after.update(branches=sorted(branch_ids), rebuilt=len(rebuilt))
         record_company_event(
             actor=actor, membership=membership, company=membership.company,
-            action="payroll.generated", obj=run, after=after,
+            action="payroll.generated" if employee_ids is None else "payroll.payslips_updated",
+            obj=run, after=after if employee_ids is None else {
+                "employees": sorted(rebuilt), "net": after["net"]},
         )
     # Who this pass skipped (for the message); the snapshot keeps the month's list.
     run.skipped_now = skipped_now

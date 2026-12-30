@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 
 from common.forms import StyledFormMixin, apply_service_errors
 from organization.views import _company_or_redirect
-from payroll import overtime_overrides, periods
+from payroll import overtime_overrides, periods, refresh
 from payroll.models import PayrollRun
 from payroll.policy import rules_for
 from payroll.services import _overtime_lines, period_records
@@ -72,8 +72,11 @@ def cycle_overtime(request, pk):
             except ValidationError as exc:
                 apply_service_errors(form, exc)
             else:
-                messages.success(request, "Overtime now follows attendance. Regenerate this salary cycle to update the pay."
-                                 if reverting else "Cycle overtime hours saved. Regenerate this salary cycle to update the pay.")
+                follows = refresh.said(refresh.payslips(
+                    actor=request.user, company_id=company_id, employee_id=record.employee_id,
+                    first=period.start_date, last=period.end_date))
+                messages.success(request, ("Overtime now follows attendance. " if reverting
+                                           else "Cycle overtime hours saved. ") + follows)
                 return redirect(back)
     return render(request, "payroll/cycle_overtime.html", {
         "record": record, "period": period, "form": form, "current": current,

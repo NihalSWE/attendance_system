@@ -39,16 +39,17 @@
                     <div class="sheet-preview__lines">
                         <div class="sheet-preview__company">{{ weekly.heading }}</div>
                         {% if weekly.sub_heading %}<div class="sheet-preview__small">{{ weekly.sub_heading }}</div>{% endif %}
+                    </div>
+                    <div class="sheet-preview__lines sheet-preview__lines--right">
                         {% if weekly.title %}<div class="sheet-preview__title">{{ weekly.title }}</div>{% endif %}
                         <div class="sheet-preview__period">From 21 Nov 2026 To 26 Nov 2026</div>
+                        {% if weekly.code_prefix %}<div class="sheet-preview__small">{{ weekly.code_label }} : {{ weekly.code_prefix }}-2611-000021</div>{% endif %}
                     </div>
                 </div>
                 <div class="sheet-preview__meta">
-                    <span>{% if weekly.code_prefix %}<b>{{ weekly.code_label }}</b> : {{ weekly.code_prefix }}-2611-000021{% endif %}</span>
                     <span><b>Department</b> : Contractor</span>
-                    <span></span>
                 </div>
-                <p class="t-faint sheet-preview__table">SL · Employee Code · Name · Working Day · Daily Wage · Total Wage · OT Hour · OT Rate · OT Amount · Total Amount · Penalty · Net Payable · Remarks · Signature, then Total and Amount In Words</p>
+                <p class="t-faint sheet-preview__table">{{ sheet_columns|join:" · " }}, then Total and Amount In Words</p>
                 {% if weekly.signatures %}
                     <div class="sheet-preview__signs">
                         {% for label in weekly.signatures %}<span>{{ label }}</span>{% endfor %}
@@ -56,7 +57,7 @@
                 {% else %}
                     <p class="t-faint">No signature lines.</p>
                 {% endif %}
-                <div class="sheet-preview__page">Page 1 OF 2</div>
+                <div class="sheet-preview__page">Page 1 of 2</div>
             </div>
         </div>
     </div>
@@ -87,6 +88,21 @@
                 {% include "leaves/includes/field.html" with field=form.monthly_title %}
                 {% include "leaves/includes/field.html" with field=form.monthly_code_label %}
                 {% include "leaves/includes/field.html" with field=form.monthly_code_prefix %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card__head"><h2>Columns of the table</h2></div>
+            <div class="card__body">
+                <div class="sheet-columns">
+                    {% for choice in form.columns %}
+                        <label class="sheet-columns__item">{{ choice.tag }} <span>{{ choice.choice_label }}</span></label>
+                    {% endfor %}
+                </div>
+                {% for error in form.columns.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+                <p class="field__help">
+                    SL, ID, Employee and Net Payable are always printed. Fewer columns print larger.
+                    Paid Days is left out while it only repeats Present, unless you change this list.
+                </p>
             </div>
         </div>
         <div class="card">

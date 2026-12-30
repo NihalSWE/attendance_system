@@ -65,7 +65,21 @@
                 In office
             </span>
         </div>
+        <div class="cal__stat cal__stat--wide">
+            <span class="cal__stat-value">
+                {{ calendar.summary.overtime }}
+            </span>
+            <span class="cal__stat-label">
+                Overtime
+            </span>
+        </div>
     </div>
+    {# Attendance -> Summary changed these periods (2026-12-30). #}
+    {% for note in by_hand %}
+        <p class="t-faint cal__by-hand">
+            {{ note.start|date:"j M" }} – {{ note.end|date:"j M" }}: {{ note.text }}, set by hand{% if note.by %} by {{ note.by }}{% endif %}{% if note.reason %} ({{ note.reason }}){% endif %}.
+        </p>
+    {% endfor %}
 
     {# ------------------------------------------------ desktop and tablet #}
     <div class="cal__grid-wrap">

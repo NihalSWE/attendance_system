@@ -30,14 +30,15 @@ class HandSetDaysTests(ReportCase):
         return next(row for row in rows if row[1] == "Clerk")
 
     def test_the_month_grid_and_its_totals(self):
-        result = self.open("monthly-attendance", **AUGUST).context["result"]
+        shown = {"cols": "chosen", "col": ["days", "present", "absent"]}
+        result = self.open("monthly-attendance", **AUGUST, **shown).context["result"]
         clerk = self.clerk_row(result.rows)
         codes = clerk[2:2 + 31]
         self.assertEqual(codes.count("P*"), 2)
         self.assertEqual(clerk[2 + 31], 2)                         # Present
-        self.assertEqual(clerk[2 + 31 + 2], self.absent_before - 2)  # Absent
+        self.assertEqual(clerk[2 + 31 + 1], self.absent_before - 2)  # Absent
         self.assertIn("* set by hand", result.legend)
-        page = self.open("monthly-attendance", **AUGUST)
+        page = self.open("monthly-attendance", **AUGUST, **shown)
         self.assertContains(page, "set by hand on Attendance &gt; Summary")
 
     def test_the_same_days_as_the_salary(self):
@@ -47,8 +48,8 @@ class HandSetDaysTests(ReportCase):
         with use_company(self.company):
             counts = run.records.get(employee=self.clerk).calculation_snapshot["counts"]
         rows = self.rows("custom-attendance", date_from=FIRST.isoformat(), date_to=LAST.isoformat())
-        clerk = self.clerk_row(rows)
-        self.assertEqual((clerk[5], clerk[7]), (counts.get("present", 0), counts.get("absent", 0)))
+        clerk = self.clerk_row(rows)                # ID, name, working days, present, absent
+        self.assertEqual((clerk[3], clerk[4]), (counts.get("present", 0), counts.get("absent", 0)))
 
     def test_absent_and_one_status_reports_follow(self):
         absent = self.clerk_row(self.rows("monthly-absent", **AUGUST))

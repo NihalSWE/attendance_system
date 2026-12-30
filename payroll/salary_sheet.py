@@ -4,27 +4,31 @@ PDF and as an Excel file, one sheet per department.
 The "pad" (``SalarySheetPad``, Salary -> Salary sheet) is the company's own
 header and footer, all optional:
 
-- **Top of every page**: logo; one line naming the company and its address;
-  the sheet's title ("Weekly Wage"); "From 21 Nov 2026 To 26 Nov 2026"; the
-  sheet's code ("Wage Code : WW-2611-000021") and "Department : ...".
-- **The table**: SL, Employee Code, Name, Working Day, Daily Wage, Total Wage,
-  OT Hour, OT Rate, OT Amount, Total Amount, Penalty, Net Payable, Remarks,
-  Signature; a Total row; "Amount In Words".
+- **Top of every page**: logo, company and address on the left; the sheet's
+  title ("Weekly Wage"), "From 21 Nov 2026 To 26 Nov 2026" and the sheet's code
+  ("Wage Code : WW-2611-000021") on the right; "Department : ..." under them.
+- **The numbers of the department**: people, present days, overtime hours,
+  gross, deductions, net payable (2026-12-30).
+- **The table** (``COLUMNS``): the company picks its columns on Salary ->
+  Salary sheet; without a choice it is ``USUAL``. A Total row; "Amount In Words".
 - **After the table**: the signature lines (Prepared By, Checked By, ...).
-- **Bottom of every page**: "Page 1 OF 2", counted per department.
+- **Bottom of every page**: "Page 1 of 2", counted per department.
 
-What each column holds, from the generated payslip:
+What the columns hold, from the generated payslip:
 
-- *Working Day*: daily pay - the paid days (worked, and paid holidays / weekly
-  offs); otherwise the days worked (a short day counts as one;
-  it counted half until 2026-12-28).
+- *Present, Absent, Leave*: the days the pay was worked out from - present days
+  set by hand included. *Late*: days late, and *Worked Hours*, from the
+  attendance days as they count (``payroll.counted``).
+- *Paid Days*: daily pay - the days paid (worked, and paid holidays / weekly
+  offs; a short day counts as one). In the usual columns it appears only on a
+  sheet where it differs from Present for somebody.
 - *Daily Wage*: the pay rate ("Salary" on a sheet of monthly staff).
 - *Total Wage*: everything earned except overtime (basic, allowances, bonus).
 - *OT Rate*: one overtime hour's pay - the payslip's overtime rate, or for
   someone with no overtime, what an hour would pay (a day's pay ÷ the shift's
   hours × the overtime multiplier), as the client's sheet shows.
-- *Total Amount* = Total Wage + OT Amount (gross); *Penalty*: every
-  deduction; *Net Payable*: net pay.
+- *Total Amount* = Total Wage + OT Amount (gross); *Deductions*: penalties and
+  every other deduction; *Net Payable*: net pay.
 """
 
 import calendar
@@ -42,12 +46,46 @@ CENT = Decimal("0.01")
 OVERTIME_CODES = ("OVERTIME", "DAY_OFF_WORK")
 PAID_DAY_CODES = ("DAYS", "PAID_OFF")
 RATE_HEADERS = {"daily": "Daily Wage", "monthly": "Salary", "hourly": "Hourly Rate"}
-#: Column positions: the rate heading changes, the rest never.
-COLUMNS = ["SL", "Employee Code", "Name", "Working Day", "Daily Wage", "Total Wage", "OT Hour", "OT Rate",
-           "OT Amount", "Total Amount", "Penalty", "Net Payable", "Remarks", "Signature"]
-#: The columns the Total row adds up (the client's sheet: wage and money).
-TOTALLED = (5, 8, 9, 10, 11)
-NUMERIC = (3, 4, 5, 6, 7, 8, 9, 10, 11)
+@dataclass(frozen=True)
+class SheetColumn:
+    key: str
+    label: str
+    width: float            # millimetres in the PDF, before it is fitted to the page
+    align: str = "c"        # c, l or r
+    total: bool = False     # added up in the Total row
+    money: bool = False
+
+
+#: Every column the sheet knows, in its order. The rate's heading follows the pay.
+COLUMNS = (
+    SheetColumn("sl", "SL", 9),
+    SheetColumn("code", "ID", 17),
+    SheetColumn("name", "Employee", 42, "l"),
+    SheetColumn("working_days", "Working Days", 15, total=True),
+    SheetColumn("present", "Present", 14, total=True),
+    SheetColumn("absent", "Absent", 13.5, total=True),
+    SheetColumn("leave", "Leave", 12.5, total=True),
+    SheetColumn("late", "Late", 11, total=True),
+    SheetColumn("paid_days", "Paid Days", 13, total=True),
+    SheetColumn("worked", "Worked Hours", 16),
+    SheetColumn("rate", "Daily Wage", 16, "r", money=True),
+    SheetColumn("wage", "Total Wage", 19, "r", total=True, money=True),
+    SheetColumn("ot_hours", "OT Hour", 12, total=True),
+    SheetColumn("ot_rate", "OT Rate", 14, "r", money=True),
+    SheetColumn("ot_amount", "OT Amount", 17, "r", total=True, money=True),
+    SheetColumn("gross", "Total Amount", 20, "r", total=True, money=True),
+    SheetColumn("deductions", "Deductions", 19.5, "r", total=True, money=True),
+    SheetColumn("net", "Net Payable", 21, "r", total=True, money=True),
+    SheetColumn("remarks", "Remarks", 22, "l"),
+    SheetColumn("signature", "Signature", 27, "l"),
+)
+DESIGNATION = SheetColumn("designation", "Designation", 32, "l")     # Excel only
+BY_KEY = {column.key: column for column in COLUMNS}
+#: What a sheet is no use without.
+ALWAYS = ("sl", "code", "name", "net")
+#: The columns of a company that has not chosen: what is read and signed.
+USUAL = ("sl", "code", "name", "present", "absent", "leave", "late", "paid_days", "rate", "wage", "ot_hours",
+         "ot_rate", "ot_amount", "gross", "deductions", "net", "signature")
 LOGO_SUFFIXES = (".png", ".jpg", ".jpeg")
 
 
@@ -64,6 +102,7 @@ class Pad:
     code_label: str = ""
     code_prefix: str = ""
     signatures: list = field(default_factory=list)
+    columns: list = field(default_factory=list)     # chosen keys; empty = USUAL
 
 
 def saved_pad(company_id):
@@ -111,6 +150,7 @@ def pad_for(company, weekly):
         code_label=(row.weekly_code_label if weekly else row.monthly_code_label) or "Code",
         code_prefix=((row.weekly_code_prefix if weekly else row.monthly_code_prefix) or "").strip(),
         signatures=row.signature_labels,
+        columns=[key for key in row.columns or [] if key in BY_KEY],
     )
 
 
@@ -143,8 +183,10 @@ class Sheet:
     branch: str
     code: str
     rate_header: str
-    rows: list
+    rows: list              # one dict per person, by column key
     totals: dict
+    columns: list           # the SheetColumns this sheet prints
+    summary: list = field(default_factory=list)     # (label, value) over the table
 
 
 def _hourly_rates(company_id, run, records):
@@ -189,9 +231,35 @@ def _whole(value):
     return int(value) if value == value.to_integral_value() else value
 
 
+def _attended(company_id, run, records):
+    """``{employee_id: (days late, minutes worked)}`` of the period, as the days count."""
+    from payroll import counted
+    from payroll.services import period_records
+
+    period = run.payroll_period
+    found, _weekly = period_records(company_id, period.start_date, period.end_date, run.pay_group,
+                                    employee_ids=[record.employee_id for record in records])
+    days = counted.as_counted(company_id, [day for own in found.values() for day in own])
+    attended = {}
+    for day in days:
+        late, worked = attended.get(day.employee_id, (0, 0))
+        attended[day.employee_id] = (late + bool(day.late_minutes), worked + day.worked_minutes)
+    return attended
+
+
+def columns_for(pad, rows):
+    """The sheet's columns: the company's own choice, or the usual ones - with
+    Paid Days only where it says something Present does not."""
+    if pad.columns:
+        return [column for column in COLUMNS if column.key in pad.columns or column.key in ALWAYS]
+    same = all(row["paid_days"] in ("", row["present"]) for row in rows)
+    return [column for column in COLUMNS if column.key in USUAL and not (same and column.key == "paid_days")]
+
+
 def build(company_id, run, by_department, pad, year, month):
     """``[Sheet]``: one per department, in the order the Salary page shows them."""
     from payroll.models import PayrollLine
+    from reports.builders import Named
 
     records = [record for group in by_department for record in group["records"]]
     with use_company(company_id):
@@ -199,28 +267,30 @@ def build(company_id, run, by_department, pad, year, month):
         for line in PayrollLine.objects.filter(payroll_record__in=records,
                                                code__in=OVERTIME_CODES + PAID_DAY_CODES):
             lines.setdefault(line.payroll_record_id, []).append(line)
+        from employees.models import EmployeeAssignment
+
+        titles = dict(EmployeeAssignment.objects.filter(
+            pk__in={r.employee_assignment_at_period_end_id for r in records}).values_list("pk", "designation__name"))
     no_overtime = [r for r in records if not any(l.code in OVERTIME_CODES for l in lines.get(r.pk, ()))]
     hourly = _hourly_rates(company_id, run, no_overtime)
+    attended = _attended(company_id, run, records)
 
     sheets = []
     for group in by_department:
         rows, bases = [], set()
-        totals = {index: ZERO for index in TOTALLED}
         for number, record in enumerate(sorted(group["records"], key=_code_order), start=1):
             snapshot = record.calculation_snapshot or {}
             basis = snapshot.get("pay_basis", "")
             bases.add(basis)
             counts = snapshot.get("counts") or {}
             own = lines.get(record.pk, [])
-            if basis == "daily":
-                # A short day is paid by the hour on a line of its own, and is a day worked.
-                working = (sum((l.quantity for l in own if l.code in PAID_DAY_CODES), ZERO)
-                           + counts.get("short_days", 0))
-            else:
-                working = (Decimal(counts.get("present", 0)) + Decimal(counts.get("incomplete", 0))
-                           + Decimal(counts.get("half_day", 0))
-                           # Until 2026-12-28 a half day paid, and counted, half.
-                           / (2 if "half_day_pay" in (snapshot.get("rules") or {}) else 1))
+            # Whoever came in; until 2026-12-28 a half day was one of its own.
+            present = counts.get("present", 0) + counts.get("incomplete", 0) + counts.get("half_day", 0)
+            leave = counts.get("paid_leave", 0) + counts.get("unpaid_leave", 0)
+            absent = counts.get("absent", 0)
+            # A short day is paid by the hour on a line of its own, and is a day worked.
+            paid_days = (_whole(sum((l.quantity for l in own if l.code in PAID_DAY_CODES), ZERO)
+                                + counts.get("short_days", 0)) if basis == "daily" else "")
             ot_lines = [l for l in own if l.code in OVERTIME_CODES]
             ot_hours = sum((l.quantity for l in ot_lines), ZERO)
             ot_amount = sum((l.amount for l in ot_lines), ZERO)
@@ -233,18 +303,27 @@ def build(company_id, run, by_department, pad, year, month):
                 ot_rate = hourly.get(record.employee_id, ZERO)
             gross = record.gross_earnings
             placement = record.employee_assignment_at_period_end
-            row = [number, placement.employee_code if placement else "", record.employee.full_name,
-                   _whole(working.normalize() if working else ZERO), _whole(snapshot.get("base_rate") or 0),
-                   _whole(gross - ot_amount), _whole(ot_hours), _whole(ot_rate), _whole(ot_amount),
-                   _whole(gross), _whole(record.total_deductions), _whole(record.net_pay), "", ""]
-            for index in TOTALLED:
-                totals[index] += Decimal(row[index])
-            rows.append(row)
-        rate_header = RATE_HEADERS.get(next(iter(bases)), "Rate") if len(bases) == 1 else "Rate"
+            late, minutes = attended.get(record.employee_id, (0, 0))
+            rows.append({
+                "sl": number, "code": placement.employee_code if placement else "",
+                "name": Named(record.employee.full_name,
+                              titles.get(record.employee_assignment_at_period_end_id) or ""),
+                "working_days": present + absent + leave, "present": present, "absent": absent, "leave": leave,
+                "late": late, "paid_days": paid_days, "worked": f"{minutes // 60}:{minutes % 60:02d}",
+                "rate": _whole(snapshot.get("base_rate") or 0), "wage": _whole(gross - ot_amount),
+                "ot_hours": _whole(ot_hours), "ot_rate": _whole(ot_rate), "ot_amount": _whole(ot_amount),
+                "gross": _whole(gross), "deductions": _whole(record.total_deductions),
+                "net": _whole(record.net_pay), "remarks": "", "signature": ""})
+        totals = {column.key: _whole(sum((Decimal(row[column.key] or 0) for row in rows), ZERO))
+                  for column in COLUMNS if column.total}
         sheets.append(Sheet(
             department=group["name"], branch=group["branch"],
             code=code_for(company_id, run.payroll_period, run.pay_group, group["id"], pad.code_prefix, year, month),
-            rate_header=rate_header, rows=rows, totals={k: _whole(v) for k, v in totals.items()}))
+            rate_header=RATE_HEADERS.get(next(iter(bases)), "Rate") if len(bases) == 1 else "Rate",
+            rows=rows, totals=totals, columns=columns_for(pad, rows),
+            summary=[("People", len(rows)), ("Present days", _shown(totals["present"])),
+                     ("Overtime hours", _shown(totals["ot_hours"])), ("Total amount", _shown(totals["gross"])),
+                     ("Deductions", _shown(totals["deductions"])), ("Net payable", _shown(totals["net"]))]))
     return sheets
 
 
@@ -278,9 +357,7 @@ def _shown(value):
 
 
 def headers(sheet):
-    row = list(COLUMNS)
-    row[4] = sheet.rate_header
-    return row
+    return [sheet.rate_header if column.key == "rate" else column.label for column in sheet.columns]
 
 
 def period_line(period):
@@ -290,37 +367,26 @@ def period_line(period):
 # --- the PDF ------------------------------------------------------------------------
 
 def pdf(pad, sheets, period, document_title):
-    from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.pdfgen.canvas import Canvas
     from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, KeepTogether, PageBreak, PageTemplate,
                                     Paragraph, Spacer, Table, TableStyle)
 
-    from common.exports import FONT, FONT_BOLD, _register_fonts
-    from sales.invoice_pdf import _esc
+    from common import pdf_design as design
+    from common.exports import FONT, _escape, _register_fonts
 
     _register_fonts()
-    page_w, page_h = landscape(A4)
-    margin = 10 * mm
+    size = page_w, page_h = landscape(A4)
+    margin = 12 * mm
     width = page_w - 2 * margin
 
-    def style(name, size, bold=False, align=TA_LEFT):
-        return ParagraphStyle(name, fontName=FONT_BOLD if bold else FONT, fontSize=size,
-                              leading=size * 1.3, alignment=align, shaping=1)
+    def head_of(sheet):
+        code = f"{pad.code_label} : {sheet.code}" if sheet.code else ""
+        return design.letterhead(width, company=pad.heading, address=pad.sub_heading, title=pad.title,
+                                 subtitle=period_line(period), extra=code, logo_path=pad.logo_path)
 
-    s = {"company": style("co", 14, align=TA_CENTER), "address": style("ad", 9, align=TA_CENTER),
-         "title": style("ti", 12, True, TA_CENTER), "period": style("pe", 9.5, True, TA_CENTER),
-         "meta": style("me", 9.5), "meta_c": style("mc", 9.5, align=TA_CENTER),
-         "head": style("he", 8.6, True, TA_CENTER), "cell": style("ce", 8.6), "cell_c": style("cc", 8.6, align=TA_CENTER),
-         "cell_r": style("cr", 8.6, align=TA_RIGHT), "total": style("to", 8.8, True), "total_r": style("tr", 8.8, True, TA_RIGHT),
-         "words": style("wo", 9.5, True), "sign": style("si", 9.5, True, TA_CENTER)}
-
-    # The header's height: logo row and the lines under it.
-    lines = [(pad.heading, "company"), (pad.sub_heading, "address"), (pad.title, "title")]
-    header_h = 6 * mm + sum(s[key].leading for text, key in lines if text) + s["period"].leading + 16
+    # Every page starts with the letterhead: as tall as the tallest one.
+    header_h = max((head_of(sheet).wrap(width, page_h)[1] for sheet in sheets), default=20 * mm)
 
     class Section(Flowable):
         """Takes no room: tells the page drawer whose sheet this page is."""
@@ -337,111 +403,106 @@ def pdf(pad, sheets, period, document_title):
 
     def draw_header(canvas, _doc):
         sheet = getattr(canvas, "_salary_sheet", None)
+        if sheet is None:
+            return
         canvas.saveState()
-        top = page_h - margin
-        if pad.logo_path:
-            try:
-                from reportlab.lib.utils import ImageReader
-
-                image = ImageReader(pad.logo_path)
-                iw, ih = image.getSize()
-                h = 18 * mm
-                w = min(h * iw / float(ih or 1), 40 * mm)
-                canvas.drawImage(image, margin + 6 * mm, top - h, width=w, height=h, mask="auto",
-                                 preserveAspectRatio=True)
-            except Exception:  # an unreadable logo: the header without it
-                pass
-        y = top
-        for text, key in lines + [(period_line(period), "period")]:
-            if not text:
-                continue
-            para = Paragraph(_esc(text), s[key])
-            _w, h = para.wrap(width - 100 * mm, 40 * mm)
-            y -= h
-            para.drawOn(canvas, margin + 50 * mm, y)
-        if sheet is not None:
-            y -= 6
-            if sheet.code:
-                code = Paragraph(f"<b>{_esc(pad.code_label)}</b> :  {_esc(sheet.code)}", s["meta"])
-                _w, h = code.wrap(90 * mm, 20 * mm)
-                code.drawOn(canvas, margin + 12 * mm, y - h)
-            dept = Paragraph(f"<b>Department</b> :  {_esc(sheet.department)}", s["meta_c"])
-            _w, h = dept.wrap(width - 100 * mm, 20 * mm)
-            dept.drawOn(canvas, margin + 50 * mm, y - h)
+        head = head_of(sheet)
+        _w, height = head.wrap(width, page_h)
+        head.drawOn(canvas, margin, page_h - margin + 2 * mm - height)
+        where = f"<b>Department :</b>  {_escape(sheet.department)}"
+        if sheet.branch:
+            where += f'  <font color="{design.MUTED}">· {_escape(sheet.branch)}</font>'
+        place = Paragraph(where, design.style("dept", 9.5))
+        _w, down = place.wrap(width, 20 * mm)
+        place.drawOn(canvas, margin, page_h - margin + 2 * mm - height - 5 - down)
         canvas.restoreState()
 
-    class NumberedCanvas(Canvas):
-        """Two passes: "Page 1 OF 2" needs each department's page count."""
-
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self._pages = []
-
-        def showPage(self):
-            self._pages.append(dict(self.__dict__))
-            self._startPage()
-
-        def save(self):
-            owners = [id(state.get("_salary_sheet")) for state in self._pages]
-            for index, state in enumerate(self._pages):
-                self.__dict__.update(state)
-                owner = owners[index]
-                of = owners.count(owner)
-                number = owners[:index + 1].count(owner)
-                self.setFont(FONT, 8.5)
-                self.drawRightString(page_w - margin - 4 * mm, 6 * mm, f"Page {number} OF {of}")
-                super().showPage()
-            super().save()
-
-    widths_mm = [9, 20, 36, 19, 17, 20, 13, 15, 18, 20, 17, 19, 24, 30]
-    scale = width / sum(w * mm for w in widths_mm)
-    widths = [w * mm * scale for w in widths_mm]
+    # Fewer columns, larger type.
+    def looks_for(count):
+        type_size = 8.6 if count <= 14 else 8 if count <= 18 else 7.2
+        found = {key: design.style(f"c{key}", type_size, align=align) for key, align in (("c", 1), ("l", 0), ("r", 2))}
+        found.update({f"b{key}": design.style(f"b{key}", type_size, True, align)
+                      for key, align in (("c", 1), ("l", 0), ("r", 2))})
+        found.update({f"h{key}": design.style(f"h{key}", type_size - 0.5, True, align, "#ffffff", 1.15)
+                      for key, align in (("c", 1), ("l", 0), ("r", 2))})
+        found["under"] = design.style("under", type_size - 1.4, ink=design.MUTED, leading=1.2)
+        return found
 
     story = []
     for position, sheet in enumerate(sheets):
-        head = [Paragraph(_esc(h), s["head"]) for h in headers(sheet)]
-        data = [head]
+        columns, looks = sheet.columns, looks_for(len(sheet.columns))
+        scale = width / sum(column.width * mm for column in columns)
+        data = [[Paragraph(_escape(label), looks["h" + column.align])
+                 for column, label in zip(columns, headers(sheet))]]
         for row in sheet.rows:
             cells = []
-            for index, value in enumerate(row):
-                key = "cell" if index == 2 else "cell_c" if index in (0, 1, 3, 4, 6, 7) else "cell_r"
-                cells.append(Paragraph(_esc(_shown(value)), s[key]))
+            for column in columns:
+                value = row[column.key]
+                if column.key == "name":
+                    cells.append(design.name_cell(value, looks["bl"], looks["under"]))
+                else:
+                    text = "–" if value == 0 and column.key != "net" else _shown(value)
+                    cells.append(Paragraph(_escape(text), looks[("b" if column.key == "net" else "") + column.align]))
             data.append(cells)
-        total = ["" for _ in COLUMNS]
-        total[0] = Paragraph("Total", s["total"])
-        for index in TOTALLED:
-            total[index] = Paragraph(_shown(sheet.totals[index]), s["total_r"])
+        first_total = next((i for i, column in enumerate(columns) if column.total), len(columns))
+        total = [Paragraph(_shown(sheet.totals[column.key]), looks["b" + column.align]) if column.total else ""
+                 for column in columns]
+        total[0] = Paragraph("Total", looks["bl"])
         data.append(total)
-        table = Table(data, colWidths=widths, repeatRows=1)
-        table.setStyle(TableStyle([
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#555555")),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("SPAN", (0, -1), (4, -1)),
-            ("TOPPADDING", (0, 1), (-1, -2), 7), ("BOTTOMPADDING", (0, 1), (-1, -2), 7),
-            ("TOPPADDING", (0, 0), (-1, 0), 3), ("BOTTOMPADDING", (0, 0), (-1, 0), 3),
-        ]))
-        story += [Section(sheet), table, Spacer(1, 4 * mm),
-                  Paragraph(f"Amount In Words: {_esc(amount_in_words(sheet.totals[11]))}", s["words"])]
+        table = Table(data, colWidths=[column.width * mm * scale for column in columns], repeatRows=1)
+        look = design.table_look(4, 3) + [
+            ("TOPPADDING", (0, 0), (-1, 0), 5), ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+            ("SPAN", (0, -1), (first_total - 1, -1)),
+            ("BACKGROUND", (0, -1), (-1, -1), design.color(design.TINT)),
+            ("LINEABOVE", (0, -1), (-1, -1), 1, design.color(design.NAVY)),
+            ("LINEBELOW", (0, -1), (-1, -1), 1, design.color(design.NAVY))]
+        for index, column in enumerate(columns):
+            if column.key == "net":
+                look.append(("BACKGROUND", (index, 1), (index, -2), design.color(design.SOFT)))
+            elif column.key in ("remarks", "signature"):
+                # Room to write: a line each side, so one signature stays in its own box.
+                look.append(("LINEBEFORE", (index, 1), (index, -2), 0.4, design.color(design.LINE)))
+        table.setStyle(TableStyle(look))
+        words = Table([[Paragraph(f'<font color="{design.MUTED}">Amount In Words:</font>  '
+                                  f"<b>{_escape(amount_in_words(sheet.totals['net']))}</b>",
+                                  design.style("words", 9.5))]], colWidths=[width])
+        words.setStyle(TableStyle([
+            ("FONTNAME", (0, 0), (-1, -1), FONT), ("BACKGROUND", (0, 0), (-1, -1), design.color(design.ZEBRA)),
+            ("LINEBEFORE", (0, 0), (0, -1), 2.5, design.color(design.NAVY)), ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+        story += [Section(sheet), design.numbers(width, sheet.summary, strong=("Net payable",)), Spacer(1, 3 * mm),
+                  table, Spacer(1, 4 * mm)]
+        end = [words]
         if pad.signatures:
-            cells = [[Paragraph(_esc(label), s["sign"]) for label in pad.signatures]]
-            gap = width / len(pad.signatures)
-            signs = Table(cells, colWidths=[gap] * len(pad.signatures))
+            gap = 6 * mm
+            each = (width - gap * (len(pad.signatures) - 1)) / len(pad.signatures)
+            cells, widths, over = [], [], []
+            for index, label in enumerate(pad.signatures):
+                if index:
+                    cells.append("")
+                    widths.append(gap)
+                over.append(("LINEABOVE", (len(cells), 0), (len(cells), 0), 0.8, design.color(design.INK)))
+                cells.append(Paragraph(_escape(label), design.style("sign", 9, True, 1)))
+                widths.append(each)
+            signs = Table([cells], colWidths=widths)
             signs.setStyle(TableStyle([
-                *[("LINEABOVE", (i, 0), (i, 0), 0.7, colors.black) for i in range(len(pad.signatures))],
-                ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                ("TOPPADDING", (0, 0), (-1, -1), 3), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-            story.append(KeepTogether([Spacer(1, 18 * mm), signs]))
+                *over, ("FONTNAME", (0, 0), (-1, -1), FONT), ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 2), ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+            end += [Spacer(1, 15 * mm), signs]
+        story.append(KeepTogether(end))
         if position < len(sheets) - 1:
             story.append(PageBreak())
 
     buffer = io.BytesIO()
-    doc = BaseDocTemplate(buffer, pagesize=landscape(A4), leftMargin=margin, rightMargin=margin,
-                          topMargin=margin + header_h + 8 * mm, bottomMargin=14 * mm,
-                          title=document_title, author=pad.heading)
+    doc = BaseDocTemplate(buffer, pagesize=size, leftMargin=margin, rightMargin=margin,
+                          topMargin=margin + header_h + 7 * mm, bottomMargin=14 * mm,
+                          title=document_title, author=pad.heading, initialFontName=FONT)
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="sheet",
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(id="sheet", frames=[frame], onPageEnd=draw_header)])
-    doc.build(story, canvasmaker=NumberedCanvas)
+    doc.build(story, canvasmaker=design.numbered_canvas(
+        document_title, size, owner_of=lambda state: id(state.get("_salary_sheet"))))
     return buffer.getvalue()
 
 
@@ -449,19 +510,22 @@ def pdf(pad, sheets, period, document_title):
 
 def xlsx(pad, sheets, period):
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, Side
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
     from common.exports import sheet_title
 
     book = Workbook()
     book.remove(book.active)
-    thin = Side(style="thin", color="555555")
+    thin = Side(style="thin", color="C3CDD8")
+    navy, tint = PatternFill("solid", fgColor="1E3A5F"), PatternFill("solid", fgColor="E3ECF5")
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
-    widths = [5, 12, 24, 9, 10, 11, 7, 9, 10, 12, 9, 12, 14, 16]
-    last = get_column_letter(len(COLUMNS))
     used = set()
     for sheet in sheets:
+        # The designation, small under the name in the PDF, is a column here.
+        at = [column.key for column in sheet.columns].index("name") + 1
+        columns = [*sheet.columns[:at], DESIGNATION, *sheet.columns[at:]]
+        last = get_column_letter(len(columns))
         name = sheet_title(sheet.department) or "Sheet"
         base, n = name, 2
         while name.casefold() in used:
@@ -469,15 +533,17 @@ def xlsx(pad, sheets, period):
             name, n = base[:31 - len(suffix)] + suffix, n + 1
         used.add(name.casefold())
         ws = book.create_sheet(name)
-        for index, w in enumerate(widths, start=1):
-            ws.column_dimensions[get_column_letter(index)].width = w
+        for index, column in enumerate(columns, start=1):
+            ws.column_dimensions[get_column_letter(index)].width = max(5, round(column.width * 0.62, 1))
 
         row = 1
 
         def centred(text, size, bold=False):
             nonlocal row
-            ws.merge_cells(f"C{row}:{get_column_letter(len(COLUMNS) - 2)}{row}")
-            cell = ws.cell(row=row, column=3, value=text)
+            # Clear of the logo, unless the sheet has too few columns to spare two.
+            first, end = (3, len(columns) - 2) if len(columns) >= 8 else (1, len(columns))
+            ws.merge_cells(start_row=row, start_column=first, end_row=row, end_column=end)
+            cell = ws.cell(row=row, column=first, value=text)
             cell.font = Font(size=size, bold=bold)
             cell.alignment = Alignment(horizontal="center")
             row += 1
@@ -498,46 +564,51 @@ def xlsx(pad, sheets, period):
             except Exception:  # an unreadable logo: the sheet without it
                 pass
         row = max(row, 5) + 1
+        ws.cell(row=row, column=1, value=f"Department :  {sheet.department}").font = Font(bold=True)
         if sheet.code:
-            ws.cell(row=row, column=2, value=f"{pad.code_label} :  {sheet.code}").font = Font(bold=True)
-        ws.merge_cells(f"E{row}:J{row}")
-        cell = ws.cell(row=row, column=5, value=f"Department :  {sheet.department}")
-        cell.font = Font(bold=True)
-        cell.alignment = Alignment(horizontal="center")
+            row += 1
+            ws.cell(row=row, column=1, value=f"{pad.code_label} :  {sheet.code}").font = Font(bold=True)
         row += 2
         header_row = row
-        for index, text in enumerate(headers(sheet), start=1):
+        across = {"c": "center", "l": "left", "r": "right"}
+        titles = headers(sheet)
+        titles.insert(at, DESIGNATION.label)
+        for index, text in enumerate(titles, start=1):
             cell = ws.cell(row=row, column=index, value=text)
-            cell.font = Font(bold=True)
+            cell.font, cell.fill = Font(bold=True, color="FFFFFF"), navy
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             cell.border = box
         ws.row_dimensions[row].height = 30
-        for values in sheet.rows:
+        for person in sheet.rows:
             row += 1
-            for index, value in enumerate(values, start=1):
-                cell = ws.cell(row=row, column=index, value=value)
+            for index, column in enumerate(columns, start=1):
+                value = person["name"].under if column is DESIGNATION else person[column.key]
+                cell = ws.cell(row=row, column=index, value=str(value) if isinstance(value, str) else value)
                 cell.border = box
-                cell.alignment = Alignment(vertical="center",
-                                           horizontal="left" if index == 3 else
-                                           "center" if index - 1 in (0, 1, 3, 4, 6, 7) else "right")
-                if index - 1 in NUMERIC and not isinstance(value, str):
+                cell.alignment = Alignment(vertical="center", horizontal=across[column.align])
+                if column.key == "net":
+                    cell.font = Font(bold=True)
+                if not isinstance(value, str) and column.key != "sl":
                     cell.number_format = "#,##0" if isinstance(value, int) else "#,##0.00"
             ws.row_dimensions[row].height = 24
         row += 1
-        ws.merge_cells(f"A{row}:E{row}")
-        ws.cell(row=row, column=1, value="Total").font = Font(bold=True)
-        for index in range(1, len(COLUMNS) + 1):
-            ws.cell(row=row, column=index).border = box
-        for index in TOTALLED:
-            value = sheet.totals[index]
-            cell = ws.cell(row=row, column=index + 1, value=value)
-            cell.font = Font(bold=True)
-            cell.number_format = "#,##0" if isinstance(value, int) else "#,##0.00"
+        first_total = next((i for i, column in enumerate(columns) if column.total), len(columns))
+        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=first_total)
+        ws.cell(row=row, column=1, value="Total")
+        for index, column in enumerate(columns, start=1):
+            cell = ws.cell(row=row, column=index)
+            cell.border, cell.fill = box, tint
+            if column.total:
+                cell.value = sheet.totals[column.key]
+                cell.alignment = Alignment(horizontal=across[column.align])
+                cell.number_format = "#,##0" if isinstance(cell.value, int) else "#,##0.00"
+            if index == 1 or column.total:
+                cell.font = Font(bold=True)
         row += 2
-        ws.cell(row=row, column=1, value=f"Amount In Words: {amount_in_words(sheet.totals[11])}").font = Font(bold=True)
+        ws.cell(row=row, column=1, value=f"Amount In Words: {amount_in_words(sheet.totals['net'])}").font = Font(bold=True)
         if pad.signatures:
             row += 4
-            span = len(COLUMNS) / len(pad.signatures)
+            span = len(columns) / len(pad.signatures)
             for n, label in enumerate(pad.signatures):
                 first = int(round(n * span)) + 1
                 end = max(first, int(round((n + 1) * span)))
@@ -555,7 +626,7 @@ def xlsx(pad, sheets, period):
         ws.sheet_properties.pageSetUpPr.fitToPage = True
         ws.print_title_rows = f"{header_row}:{header_row}"
         ws.print_area = f"A1:{last}{row}"
-        ws.oddFooter.right.text = "Page &P OF &N"
+        ws.oddFooter.right.text = "Page &P of &N"
     if not sheets:
         book.create_sheet("Sheet")
     buffer = io.BytesIO()

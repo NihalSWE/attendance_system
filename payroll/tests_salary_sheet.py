@@ -65,7 +65,11 @@ class SalarySheetTests(WeeklyCase):
             record = self.run.records.get(employee=self.employee)
             overtime = record.lines.get(code="OVERTIME")
         [sheet] = salary_sheets(self.download())
-        self.assertEqual(sheet["headers"], salary_sheet.COLUMNS)
+        # The usual columns (2026-12-30); Paid Days only where it differs from Present.
+        self.assertEqual(sheet["headers"], [
+            "SL", "ID", "Employee", "Designation", "Present", "Absent", "Leave", "Late", "Daily Wage",
+            "Total Wage", "OT Hour", "OT Rate", "OT Amount", "Total Amount", "Deductions", "Net Payable",
+            "Signature"])
         lines = " | ".join(sheet["lines"])
         for words in (self.company.name, "Weekly Wage", "From 08 Aug 2026 To 14 Aug 2026",
                       "Wage Code :  WW-2608-000001", "Department :  "):
@@ -73,17 +77,19 @@ class SalarySheetTests(WeeklyCase):
         [row] = sheet["rows"]
         person = dict(zip(sheet["headers"], row))
         self.assertEqual(person["SL"], 1)
-        self.assertEqual(person["Name"], self.employee.full_name)
-        self.assertEqual((person["Working Day"], person["Daily Wage"], person["Total Wage"]), (2, 470, 940))
+        self.assertEqual(person["Employee"], self.employee.full_name)
+        self.assertEqual((person["Present"], person["Daily Wage"], person["Total Wage"]), (2, 470, 940))
         self.assertEqual(Decimal(str(person["OT Hour"])), overtime.quantity)
         self.assertEqual(Decimal(str(person["OT Rate"])), overtime.rate.quantize(Decimal("0.01")))
         self.assertEqual(Decimal(str(person["OT Amount"])), overtime.amount)
         self.assertEqual(Decimal(str(person["Total Amount"])), record.gross_earnings)
         self.assertEqual(Decimal(str(person["Net Payable"])), record.net_pay)
-        self.assertEqual((person["Remarks"], person["Signature"]), (None, None))
-        # Total: the wage and the money, not the days or the rates.
+        self.assertEqual(Decimal(str(person["Deductions"])), record.total_deductions)
+        self.assertIsNone(person["Signature"])
+        # Total: the days, the hours and the money, not the rates.
         total = dict(zip(sheet["headers"], sheet["total"]))
-        self.assertEqual((total["Working Day"], total["Daily Wage"], total["OT Hour"]), (None, None, None))
+        self.assertEqual((total["Present"], total["Daily Wage"], total["OT Rate"]), (2, None, None))
+        self.assertEqual(Decimal(str(total["OT Hour"])), overtime.quantity)
         self.assertEqual(Decimal(str(total["Net Payable"])), record.net_pay)
         words = salary_sheet.amount_in_words(record.net_pay)
         self.assertIn(f"Amount In Words: {words}", sheet["after"])
@@ -124,9 +130,26 @@ class SalarySheetTests(WeeklyCase):
         self.assertEqual(sheet["after"][-7:], ["Prepared By", "Checked By", "Assistant Officer Accounts",
                                                "HR Manager", "GM (Factory)", "CFO", "Managing Director"])
         text = pdf_text(self.download("pdf"))
-        for words in ("Healthy Choice Food", "Weekly Wage", "Managing Director", "Page 1 OF 1",
+        for words in ("Healthy Choice Food", "Weekly Wage", "Managing Director", "Page 1 of 1",
                       "Amount In Words"):
             self.assertIn(words, text)
+
+    def test_the_company_chooses_its_columns(self):
+        with use_company(self.company):
+            SalarySheetPad.objects.create(company=self.company,
+                                          columns=["present", "paid_days", "worked", "wage", "remarks"])
+        [sheet] = salary_sheets(self.download())
+        self.assertEqual(sheet["headers"], ["SL", "ID", "Employee", "Designation", "Present", "Paid Days",
+                                            "Worked Hours", "Total Wage", "Net Payable", "Remarks"])
+        person = dict(zip(sheet["headers"], sheet["rows"][0]))
+        self.assertEqual((person["Paid Days"], person["Worked Hours"]), (2, "18:00"))      # less the hour's break
+        self.assertIn("Worked Hours", " ".join(pdf_text(self.download("pdf")).split()))
+        # As few as can be: still a sheet.
+        with use_company(self.company):
+            SalarySheetPad.objects.update(columns=list(salary_sheet.ALWAYS))
+        [sheet] = salary_sheets(self.download())
+        self.assertEqual(sheet["headers"], ["SL", "ID", "Employee", "Designation", "Net Payable"])
+        self.assertTrue(self.download("pdf").startswith(b"%PDF"))
 
     def test_no_signatures_and_no_logo_are_fine(self):
         with use_company(self.company):
@@ -168,6 +191,18 @@ class PadSettingsPageTests(WeeklyCase):
                   "signatures": "Prepared By\n\n  Checked By \nCFO"}
         values.update(changes)
         return values
+
+    def test_choosing_the_columns(self):
+        self.client.force_login(self.admin)
+        usual = [key for key in salary_sheet.USUAL if key not in salary_sheet.ALWAYS]
+        page = self.client.get(self.url)
+        self.assertEqual(sorted(page.context["form"].initial["columns"]), sorted(salary_sheet.USUAL))
+        self.client.post(self.url, self.values(columns=["present", "remarks"]))
+        pad = SalarySheetPad.all_objects.get(company=self.company)
+        self.assertEqual(pad.columns, ["sl", "code", "name", "present", "net", "remarks"])
+        self.client.post(self.url, self.values(columns=usual))      # back to the usual ones
+        pad.refresh_from_db()
+        self.assertEqual(pad.columns, [])
 
     def test_saving_the_pad_with_a_logo(self):
         self.client.force_login(self.admin)

@@ -11,6 +11,7 @@ import datetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -36,6 +37,7 @@ from employees.models import Employee
 from organization.access_services import branch_choices, people
 from organization.services import STRUCTURE_ROLES
 from organization.views import _company_or_redirect
+from payroll import counted
 
 MONTHS = [
     (1, "January"), (2, "February"), (3, "March"), (4, "April"), (5, "May"),
@@ -126,8 +128,12 @@ def daily_list_query(request, company_id, late_only=False):
             ),
             visible,
         )
+        # Days changed by hand on Attendance -> Summary: shown, and filtered, as
+        # the salary counts them (payroll/counted.py, 2026-12-30).
+        by_hand = counted.changes(company_id, first, last)
         if late_only:
-            queryset = queryset.filter(late_minutes__gt=0)
+            queryset = counted.narrow(queryset, Q(late_minutes__gt=0), by_hand,
+                                      lambda day: day.late_minutes > 0)
         month_total = queryset.count()
         if branch_id.isdigit():
             queryset = queryset.filter(branch_id=int(branch_id))
@@ -138,8 +144,9 @@ def daily_list_query(request, company_id, late_only=False):
             queryset = queryset.filter(employee_id=int(employee_id))
         if status in dict(AttendanceRecord.AttendanceStatus.choices):
             # An old half day (before 2026-12-28) was somebody who came in.
-            queryset = queryset.filter(attendance_status__in=(
-                ("present", "half_day") if status == "present" else (status,)))
+            wanted = ("present", "half_day") if status == "present" else (status,)
+            queryset = counted.narrow(queryset, Q(attendance_status__in=wanted), by_hand,
+                                      lambda day: day.attendance_status in wanted)
         queryset = queryset.order_by("work_date", "employee__first_name", "employee__last_name")
 
     return {
@@ -148,6 +155,7 @@ def daily_list_query(request, company_id, late_only=False):
         "employee_id": employee_id, "status": status,
         "date_filter": date_filter, "date_window": date_window,
         "first": first, "last": last, "queryset": queryset, "month_total": month_total,
+        "by_hand": by_hand,
         "late_only": late_only,
     }
 
@@ -214,6 +222,7 @@ def _daily_page(request, *, late_only):
     membership, visible = daily["membership"], daily["visible"]
     with use_company(company_id):
         page = paginate(request, daily["queryset"], search=DAILY_SEARCH, order=DAILY_ORDER)
+        page.object_list = counted.merge(page.object_list, daily["by_hand"])
         employees = _pickable(visible).order_by("first_name", "last_name")
         branches = branch_choices(company_id, visible)
         departments = _department_choices(visible, branches)
@@ -367,6 +376,7 @@ def attendance_calendar(request):
             else None
         )
         has_any_record = access.scope(AttendanceRecord.objects.all(), visible).exists()
+        by_hand = counted.notes(company_id, employee.pk, first, last) if employee is not None else []
         no_shift = bool(employee) and bool(
             without_shift(company_id, visible, _shift_day(first, last), [employee.pk]))
 
@@ -386,6 +396,7 @@ def attendance_calendar(request):
     return render(request, "attendance/attendance_calendar.html", {
         **month_context(year, month),
         "can_edit_month": can_edit_month,
+        "by_hand": by_hand,
         "calendar": calendar,
         "employee": employee,
         "employees": employees,
@@ -483,6 +494,7 @@ def attendance_day(request, employee_id, on):
                 ),
                 "employee_id": employee_id,
             })
+        [record] = counted.as_counted(company_id, [record])
         detail = month_view.build_day_detail(
             record=record, company_timezone=company_tz
         )

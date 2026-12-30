@@ -44,7 +44,7 @@ REPORTS = (
            "A week at a glance: one line per person, one letter per day, and totals."),
     Report("monthly-attendance", "Monthly Attendance Report", "Monthly", ATTENDANCE_GROUP,
            ATTENDANCE, MONTH, builders.monthly_attendance,
-           "The month's register: one line per person, one letter per day, and totals."),
+           "The month's totals, one line per person. Every day too, when ticked under Columns."),
     Report("custom-attendance", "Customize Attendance Report", "Customize", ATTENDANCE_GROUP,
            ATTENDANCE, RANGE, builders.custom_attendance,
            "Any dates: totals per person, or every day - for one status if you like.",
