@@ -55,6 +55,29 @@ AUGUST = {"month": "8", "year": "2026"}
 RANGE = {"date_from": "2026-08-10", "date_to": "2026-08-10"}
 
 
+class WeekFilterTests(ReportCase):
+    """2026-12-30: the weekly report's week is picked by its dates, under a month."""
+
+    def test_the_weeks_of_the_month_are_listed_by_their_dates(self):
+        page = self.open("weekly-attendance", month="8", year="2026", week_start="2026-08-08")
+        self.assertContains(page, '<option value="2026-08-08" selected>08 Aug – 14 Aug</option>', html=True)
+        self.assertContains(page, '<option value="2026-08-29">29 Aug – 04 Sep</option>', html=True)
+        self.assertContains(page, "js/week_filter.js")
+        # A link with only a day in the week still opens it, under its month.
+        page = self.open("weekly-attendance", week_start="2026-08-12")
+        self.assertEqual((page.context["f"].first.isoformat(), page.context["f"].month), ("2026-08-08", 8))
+        # A month alone opens one of its weeks.
+        page = self.open("weekly-attendance", month="7", year="2026", week_start="2026-08-08")
+        self.assertEqual(page.context["f"].first.isoformat(), "2026-07-25")
+
+    def test_earlier_and_later_keep_the_list_on_the_week(self):
+        page = self.open("weekly-attendance", month="8", year="2026", week_start="2026-08-01")
+        for step, first in (("earlier", "2026-07-25"), ("later", "2026-08-08")):
+            moved = self.client.get(f"{page.request['PATH_INFO']}?{page.context[step]}")
+            self.assertEqual(moved.context["f"].first.isoformat(), first)
+            self.assertIn(first, [value for value, _ in moved.context["f"].weeks])
+
+
 class EveryReportTests(ReportCase):
     def test_every_report_opens_and_downloads(self):
         for report in REPORTS:

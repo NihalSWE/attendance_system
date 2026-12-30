@@ -47,6 +47,10 @@
     background: var(--surface-sunken);
     border-bottom: 1px solid var(--border);
 }
+/* The people pickers give way, so Show and Clear stay on the line. */
+@media (min-width: 1200px) {
+    .report-card [data-report-filters] > .select2-container { flex: 1 1 130px; width: auto !important; min-width: 130px; max-width: 170px; }
+}
 
 /* Summary cards. */
 .report-kpis {

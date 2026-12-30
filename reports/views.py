@@ -127,7 +127,8 @@ def report(request, slug):
         "earlier": steps[0],
         "later": steps[1],
         "months": report_filters.MONTHS,
-        "years": list(range(f.first.year + 1, f.first.year - 5, -1)),
+        "years": list(range(f.last.year + 1, f.first.year - 5, -1)),
+        "week_starts_on": report_filters.WEEK_STARTS_ON,
         **choices,
     })
 

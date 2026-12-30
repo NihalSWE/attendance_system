@@ -7505,3 +7505,17 @@ Branch `feature/pdf-letterhead`, on the user's review of the entry above. No mig
 
 - **Logo, 2026-12-30** (branch `fix/logo-in-pdfs`): PNG, JPG and WEBP logos print on PDF and Excel; none set, a missing, a
   damaged or an SVG file gives the same document without a logo, never a broken one (`pdf_design.logo_picture`).
+
+### Week filters: one press of Show — 2026-12-30
+
+Branch `fix/week-filters`, on the user's complaint. No migration.
+
+- **One week list** (`common/weeks.py`, `base_template/js/week_filter.js`) on
+  Attendance > Summary, Salary by month and the weekly report: Month, Year, then
+  the week by its dates, "(this week)" marked. Changing the month or year refills
+  the list at once; Show is pressed once.
+- **The weekly report** no longer asks for a date; Earlier / Later stay.
+- A week across two months is listed under both. Its salary, code and generation
+  still belong to the month it ends in.
+- **Summary** has a "Weekly report" ("Monthly report", or "Attendance report" for
+  other dates) button: the report of the same dates and people.

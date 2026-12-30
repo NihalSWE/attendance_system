@@ -19,6 +19,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from attendance.forms import _range_input
+from common import weeks as week_filter
 from common.forms import StyledFormMixin, date_widget
 
 DAY, WEEK, MONTH, RANGE = "day", "week", "month", "range"
@@ -50,6 +51,9 @@ class Filters:
     dates: DatesForm
     month: int = 0
     year: int = 0
+    #: A week report's list of weeks, ``(value, label)``, for the chosen month.
+    weeks: list = field(default_factory=list)
+    today: datetime.date = None
     branch: str = ""
     departments: list = field(default_factory=list)
     employees: list = field(default_factory=list)
@@ -94,13 +98,21 @@ def read(source, period, *, max_days=92, extras=()):
     values = dates.cleaned_data if dates.is_valid() else {}
     errors = [str(e) for errors in dates.errors.values() for e in errors]
     month = year = 0
+    weeks = []
 
     if period == DAY:
         first = last = values.get("on") or today
         label = f"{first:%A, %d %B %Y}"
     elif period == WEEK:
-        first = _week_start(values.get("week_start") or today)
-        last = first + datetime.timedelta(days=6)
+        # The month and year say which weeks are listed; the week, which is shown.
+        asked = values.get("week_start")
+        near = asked or today
+        year = _int(source.get("year"), near.year, 2000, today.year + 1)
+        month = _int(source.get("month"), near.month, 1, 12)
+        listed = week_filter.touching(year, month, WEEK_STARTS_ON)
+        week = week_filter.week_of(near, WEEK_STARTS_ON)
+        first, last = week if week in listed else week_filter.latest_begun(listed, today)
+        weeks = week_filter.options(listed, today)
         label = f"Week of {first:%d %b} – {last:%d %b %Y}"
     elif period == MONTH:
         year = _int(source.get("year"), today.year, 2000, today.year + 1)
@@ -126,7 +138,7 @@ def read(source, period, *, max_days=92, extras=()):
                                "date_from": first, "date_to": last})
     return Filters(
         period=period, first=first, last=last, label=label, dates=shown,
-        month=month, year=year,
+        month=month, year=year, weeks=weeks, today=today,
         branch=_digits(source.get("branch")),
         departments=_id_list(source, "department"), employees=_id_list(source, "employee"),
         extra={name: (source.get(name) or "").strip() for name in extras},
@@ -141,7 +153,9 @@ def neighbours(f):
         return {"on": f.first - step}, {"on": f.first + step}
     if f.period == WEEK:
         step = datetime.timedelta(days=7)
-        return {"week_start": f.first - step}, {"week_start": f.first + step}
+        # The week's own month goes along, so the list always holds it.
+        return tuple({"week_start": day, "month": near.month, "year": near.year} for day, near in (
+            (f.first - step, f.last - step), (f.first + step, f.first + step)))
     if f.period == MONTH:
         before = f.first - datetime.timedelta(days=1)
         after = f.last + datetime.timedelta(days=1)

@@ -12,6 +12,8 @@
     {# Downloads carry the table's search and sort, as on the other lists. #}
     <script defer src="{% static 'base_template/js/export_links.js' %}">
     </script>
+    <script defer src="{% static 'base_template/js/week_filter.js' %}">
+    </script>
 {% endblock %}
 {% block page %}
 <div class="report-page">
@@ -75,12 +77,7 @@
                     Date
                 </label>
                 {{ f.dates.on }}
-            {% elif f.period == "week" %}
-                <label class="sr-only" for="{{ f.dates.week_start.id_for_label }}">
-                    Week starting
-                </label>
-                {{ f.dates.week_start }}
-            {% elif f.period == "month" %}
+            {% elif f.period == "month" or f.period == "week" %}
                 <label class="sr-only" for="report-month">
                     Month
                 </label>
@@ -101,6 +98,19 @@
                         </option>
                     {% endfor %}
                 </select>
+                {% if f.period == "week" %}
+                    {# Its weeks by their dates; refilled as soon as the month changes (2026-12-30). #}
+                    <label class="sr-only" for="report-week">
+                        Week
+                    </label>
+                    <select class="input select js-select" id="report-week" name="week_start" data-week-filter="{{ week_starts_on }}" data-today="{{ f.today|date:'Y-m-d' }}">
+                        {% for value, label in f.weeks %}
+                            <option value="{{ value }}" {% if value == f.first|date:"Y-m-d" %}selected{% endif %}>
+                                {{ label }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
             {% else %}
                 <label class="sr-only" for="{{ f.dates.date_from.id_for_label }}">
                     From

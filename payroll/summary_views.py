@@ -7,6 +7,7 @@ scans. Opens for the owner, company admin, HR and branch admins; a branch
 admin sees the people placed in their branches at the period's end.
 """
 
+import calendar
 import datetime
 from decimal import Decimal
 from urllib.parse import urlencode
@@ -121,6 +122,29 @@ def _query(request, **extra):
     return urlencode(keep)
 
 
+def _report_link(user, company_id, first, last, branch, department, employee):
+    """The attendance report of the same dates and people (2026-12-30), or None
+    for someone who may not open it."""
+    from reports.access import ATTENDANCE, may_see
+    from reports.filters import WEEK_STARTS_ON
+
+    if not may_see(user, company_id, ATTENDANCE):
+        return None
+    span = (last - first).days + 1
+    if span == 7 and first.weekday() == WEEK_STARTS_ON:
+        name, label, dates = "reports:weekly_attendance", "Weekly report", [("week_start", first.isoformat())]
+    elif first.day == 1 and span == calendar.monthrange(first.year, first.month)[1]:
+        name, label = "reports:monthly_attendance", "Monthly report"
+        dates = [("month", first.month), ("year", first.year)]
+    else:
+        name, label = "reports:custom_attendance", "Attendance report"
+        dates = [("date_from", first.isoformat()), ("date_to", last.isoformat())]
+    # A report adds people to departments; here people narrow them.
+    who = ([("employee", pk) for pk in employee] if employee
+           else [("department", pk) for pk in department] + ([("branch", branch[0])] if len(branch) == 1 else []))
+    return {"label": label, "url": f"{reverse(name)}?{urlencode(dates + who)}"}
+
+
 @login_required
 def attendance_summary(request):
     company_id, bail = _company_or_redirect(request)
@@ -185,6 +209,7 @@ def attendance_summary(request):
         "salary_state": state, "salary_tone": tone, "locked": locked,
         "changed": request.GET.get("changed", ""), "query": _query(request),
         "people": len(people), "late": late,
+        "report_link": _report_link(request.user, company_id, first, last, branch, department, employee),
     })
 
 

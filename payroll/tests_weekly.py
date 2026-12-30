@@ -287,6 +287,65 @@ class WeekPageTests(WeeklyCase):
                             "No salary generated for August 2026")
 
 
+class WeekFilterTests(WeeklyCase):
+    """2026-12-30: a week is reached with one press of Show, and the report
+    opens on the week the Summary shows."""
+
+    def setUp(self):
+        super().setUp()
+        self.daily()
+        self.join(D(2026, 8, 1))
+        self.client.force_login(self.admin)
+        # Saturday 29 August to Friday 4 September.
+        self.across = {"year": 2026, "group": self.group.pk, "week": "2026-08-29"}
+
+    def test_a_week_across_two_months_opens_under_both(self):
+        for name in ("payroll:payroll_home", "payroll:attendance_summary"):
+            for month in (8, 9):
+                with self.subTest(page=name, month=month):
+                    page = self.client.get(reverse(name), {**self.across, "month": month})
+                    self.assertEqual((page.context["week_first"], page.context["week_last"]),
+                                     (D(2026, 8, 29), D(2026, 9, 4)))
+                    self.assertContains(page, '<option value="2026-08-29" selected>29 Aug – 04 Sep</option>', html=True)
+                    self.assertContains(page, f'data-week-filter="{self.group.week_start}"')
+                    self.assertContains(page, "js/week_filter.js")
+
+    def test_its_salary_belongs_to_the_month_it_ends_in(self):
+        from payroll.models import GenerateJob
+
+        self.client.post(reverse("payroll:payroll_generate"), {**self.across, "month": 8})
+        with use_company(self.company):
+            job = GenerateJob.objects.get()
+        self.assertEqual((job.year, job.month, job.week), (2026, 9, D(2026, 8, 29)))
+
+    def test_another_month_without_its_week_shows_that_months_last_week(self):
+        page = self.client.get(reverse("payroll:payroll_home"),
+                               {"year": 2026, "month": 7, "group": self.group.pk, "week": "2026-08-08"})
+        self.assertEqual(page.context["week_first"], D(2026, 7, 25))
+
+    def test_the_summary_opens_the_report_of_its_own_dates(self):
+        summary = reverse("payroll:attendance_summary")
+        page = self.client.get(summary, {"year": 2026, "month": 8, "group": self.group.pk, "week": "2026-08-08",
+                                         "employee": self.employee.pk})
+        link = page.context["report_link"]
+        self.assertEqual(link["label"], "Weekly report")
+        report = self.client.get(link["url"])
+        self.assertEqual((report.context["f"].first, report.context["f"].last), (D(2026, 8, 8), D(2026, 8, 14)))
+        self.assertEqual(report.context["f"].employees, [str(self.employee.pk)])
+        page = self.client.get(summary, {"year": 2026, "month": 8})
+        link = page.context["report_link"]
+        self.assertEqual(link["label"], "Monthly report")
+        self.assertEqual(self.client.get(link["url"]).context["f"].label, "August 2026")
+
+    def test_a_week_starting_another_day_opens_the_report_of_its_dates(self):
+        monday = paygroups.create_group(actor=self.admin, company_id=self.company.pk, name="Monday workers",
+                                        week_start=PayGroup.Weekday.MONDAY)
+        page = self.client.get(reverse("payroll:attendance_summary"),
+                               {"year": 2026, "month": 8, "group": monday.pk, "week": "2026-08-10"})
+        report = self.client.get(page.context["report_link"]["url"])
+        self.assertEqual((report.context["f"].first, report.context["f"].last), (D(2026, 8, 10), D(2026, 8, 16)))
+
+
 class PageFixesTests(WeeklyCase):
     """2026-10-26: Salary settings' tags balance; the start-day list is our
     styled select; an employee option carries the Employee ID it is searched by."""
