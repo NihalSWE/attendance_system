@@ -335,6 +335,7 @@
                                             {{ record.get_attendance_status_display }}
                                         </span>
                                     {% endif %}
+                                    {% if record.by_hand %}<div class="t-faint">set by hand</div>{% endif %}
                                 </td>
                                 <td class="numeric">
                                     {{ record.first_in_at|timezone:company_tz|time:"H:i"|default:"—" }}

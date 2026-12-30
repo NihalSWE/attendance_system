@@ -62,6 +62,13 @@
         </div>
     </div>
 
+    {% for note in by_hand %}
+        <div class="alert alert--warning" role="note">
+            {{ note.start|date:"j M" }} – {{ note.end|date:"j M" }} is set by hand to <strong>{{ note.text }}</strong>
+            on Attendance → Summary. The salary and every report use that number, whatever the days below say.
+            To count from the days again, open the Summary, press Change and choose Back to scans.
+        </div>
+    {% endfor %}
     <form method="post" class="card" novalidate>
         {% csrf_token %}
         <div class="card__head">

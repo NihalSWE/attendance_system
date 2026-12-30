@@ -22,6 +22,7 @@ from attendance.models import AttendanceRecord
 from attendance.services import refresh
 from base_template.tables import Sortable
 from leaves.shape import pay_label
+from payroll import counted
 
 S = AttendanceRecord.AttendanceStatus
 WORKING = (S.PRESENT, S.HALF_DAY, S.INCOMPLETE)
@@ -48,7 +49,7 @@ STATUS_TONE = {
     "Approved": "success", "Approved automatically": "success", "Pending": "warning",
     "Waiting for a decision": "warning", "Partially cancelled": "info", "Rejected": "danger",
     "Cancelled": "neutral", "Withdrawn": "neutral", "Too short to pay": "neutral",
-    "Counted": "success", "Duplicate - not counted": "neutral",
+    "Counted": "success", "Set by hand": "info", "Duplicate - not counted": "neutral",
 }
 
 
@@ -62,6 +63,12 @@ class Column:
     # Downloads keep the plain values.
     kind: str = ""
     today: bool = False      # a grid's column for today
+    # The Columns button (2026-12-30, reports/columns.py): what names the column
+    # in the address (its label when empty), whether the report opens with it,
+    # and the words of a choice that covers several columns (a grid's days).
+    key: str = ""
+    shown: bool = True
+    group: str = ""
 
 
 @dataclass
@@ -96,6 +103,23 @@ def hm(minutes):
     whole = abs(minutes)
     # Sorted by the minutes, not the text: 10:00 after 9:59.
     return Sortable(f"{sign}{whole // 60}:{whole % 60:02d}", minutes)
+
+
+def signed(minutes):
+    """``334`` -> ``"+5:34"``: a difference says which way it goes."""
+    minutes = int(minutes or 0)
+    return Sortable(("+" if minutes > 0 else "") + hm(minutes), minutes)
+
+
+class Named(str):
+    """Somebody's name, with what stands small under it: designation and department."""
+
+    under = ""
+
+    def __new__(cls, text, under=""):
+        name = super().__new__(cls, text)
+        name.under = under
+        return name
 
 
 def when(day, pattern="%a %d %b"):
@@ -152,10 +176,10 @@ def _branch(record):
 
 def records(ctx, **where):
     """The attendance days in the period and filters, brought up to date first,
-    with the present days set by hand applied as the salary applies them
-    (2026-11-29, ``with_hand_set_days``) - and only then narrowed by ``where``,
+    with the present days and overtime hours set by hand applied as the salary
+    applies them (``payroll.counted``) - and only then narrowed by ``where``,
     so an Absent or Late report sees the same days as the salary."""
-    days = with_hand_set_days(ctx, list(_stored(ctx)))
+    days = counted.as_counted(ctx.company_id, list(_stored(ctx)))
     return [day for day in days if _matches(day, where)]
 
 
@@ -172,42 +196,6 @@ def _matches(day, where):
     return all(_WHERE[key](day, value) for key, value in where.items())
 
 
-def with_hand_set_days(ctx, days):
-    """``days`` with every period's present days set by hand applied, exactly as
-    the salary does it (``payroll.overrides.apply`` on the period's days as the
-    salary reads them): the same days become present, absent ones first and
-    earliest first; the rest of the working days absent. A changed day is marked
-    ``by_hand``. Hours set by hand (hourly pay) change only the salary's total."""
-    from payroll import overrides
-    from payroll.models import DaysOverride
-    from payroll.services import period_records
-
-    if not days:
-        return days
-    f = ctx.filters
-    rows = list(DaysOverride.all_objects.filter(
-        company_id=ctx.company_id, status=DaysOverride.Status.ACTIVE, present_days__isnull=False,
-        start_date__lte=f.last, end_date__gte=f.first,
-        employee_id__in={day.employee_id for day in days}).select_related("pay_group"))
-    if not rows:
-        return days
-    periods = defaultdict(dict)
-    for row in rows:
-        periods[(row.start_date, row.end_date, row.pay_group)][row.employee_id] = row
-    changed = {}
-    for (first, last, pay_group), by_employee_id in periods.items():
-        found, _weekly = period_records(ctx.company_id, first, last, pay_group, employee_ids=list(by_employee_id))
-        for employee, own in found.items():
-            row = by_employee_id.get(employee.pk)
-            if row is None or not own:
-                continue
-            for before, after in zip(own, overrides.apply(own, row)):
-                if after.attendance_status != before.attendance_status:
-                    after.by_hand = True
-                    changed[(employee.pk, after.work_date)] = after
-    return [changed.get((day.employee_id, day.work_date), day) for day in days]
-
-
 def _stored(ctx):
     """The attendance days as recorded, in the period and filters."""
     f = ctx.filters
@@ -218,6 +206,7 @@ def _stored(ctx):
     queryset = access.scope(
         AttendanceRecord.objects.select_related(
             "employee", "branch", "shift", "employee_assignment__department",
+            "employee_assignment__designation",
         ).filter(work_date__gte=f.first, work_date__lte=f.last),
         ctx.scope,
     )
@@ -245,11 +234,16 @@ def totals(days):
     statuses = Counter(record.attendance_status for record in days)
     working = [record for record in days if record.attendance_status in WORKING]
     return {
+        # The days they were expected: every day but offs, holidays and inactive ones.
+        "working_days": sum(statuses[s] for s in WORKING + (S.ABSENT, S.LEAVE)),
         # A half day kept from before 2026-12-28 was somebody who came in.
         "present": statuses[S.PRESENT] + statuses[S.INCOMPLETE] + statuses[S.HALF_DAY],
         "absent": statuses[S.ABSENT],
         "leave": statuses[S.LEAVE],
         "off": statuses[S.HOLIDAY] + statuses[S.WEEKLY_OFF],
+        "incomplete": statuses[S.INCOMPLETE],
+        "holidays": statuses[S.HOLIDAY], "weekly_off": statuses[S.WEEKLY_OFF],
+        "early_days": sum(1 for record in working if record.early_out_minutes),
         "late_days": sum(1 for record in working if record.late_minutes),
         "late_minutes": sum(record.late_minutes for record in working),
         "early_out_minutes": sum(record.early_out_minutes for record in working),
@@ -293,6 +287,65 @@ def person(record):
     return [employee_id(record), record.employee.full_name]
 
 
+def named(record):
+    """``person`` with the designation and department under the name."""
+    placed = record.employee_assignment
+    under = [placed.designation.name if placed and placed.designation_id else "", department(record)]
+    # "Driver, Driver" says it once.
+    return [employee_id(record), Named(record.employee.full_name,
+                                       ", ".join(dict.fromkeys(part for part in under if part)))]
+
+
+def without_the_inactive(days):
+    """``(days, how many people left out)``: somebody inactive on every day of
+    the period has nothing to say in its totals (2026-12-30)."""
+    here = {day.employee_id for day in days if day.attendance_status != S.INACTIVE}
+    everyone = {day.employee_id for day in days}
+    return [day for day in days if day.employee_id in here], len(everyone) - len(here)
+
+
+def _left_out(count):
+    return f" {count} inactive for the whole period {'is' if count == 1 else 'are'} not listed." if count else ""
+
+
+#: What a person's days add up to, in reading order: ``(key, heading, kind, weight, from totals())``.
+#: Shared by the weekly, monthly and custom reports; each opens with its own few.
+TOTAL_COLUMNS = (
+    ("working-days", "Working days", "number", 0.8, lambda t: t["working_days"]),
+    ("present", "Present", "number", 0.75, lambda t: t["present"]),
+    ("absent", "Absent", "number", 0.7, lambda t: t["absent"]),
+    ("leave", "Leave", "number", 0.65, lambda t: t["leave"]),
+    ("off", "Off days", "number", 0.65, lambda t: t["off"]),
+    ("late", "Late", "number", 0.6, lambda t: t["late_days"]),
+    ("no-check-out", "No check-out", "number", 0.8, lambda t: t["incomplete"]),
+    ("early-exits", "Early exits", "number", 0.7, lambda t: t["early_days"]),
+    ("expected", "Expected hours", "duration", 0.95, lambda t: hm(t["expected"])),
+    ("worked", "Worked hours", "duration", 0.95, lambda t: hm(t["worked"])),
+    ("difference", "Difference", "duration", 0.95, lambda t: signed(t["worked"] - t["expected"])),
+    ("overtime", "Overtime", "duration", 0.9, lambda t: hm(t["overtime"])),
+    ("late-min", "Late (min)", "number", 0.8, lambda t: t["late_minutes"]),
+    ("early-out-min", "Early out (min)", "number", 0.9, lambda t: t["early_out_minutes"]),
+    ("times-out", "Times out", "number", 0.8, lambda t: t["times_out"]),
+    ("time-out", "Time out", "duration", 0.8, lambda t: hm(t["time_out"])),
+)
+#: What a week opens with, next to its days; and a month or any dates.
+WEEK_TOTALS = ("present", "absent", "leave", "late", "worked", "overtime")
+PERIOD_TOTALS = ("working-days", "present", "absent", "leave", "off", "late", "expected", "worked",
+                 "difference", "overtime")
+TOTALS_NOTE = ("Late: days late. Expected hours: the shift hours of the days they came. Difference: worked "
+               "less expected. Off days: weekly offs and holidays.")
+
+
+def _total_columns(shown):
+    return [Column(label, True, weight, kind=kind, key=key, shown=key in shown)
+            for key, label, kind, weight, _value in TOTAL_COLUMNS]
+
+
+def _total_cells(days):
+    t = totals(days)
+    return [value(t) for *_about, value in TOTAL_COLUMNS]
+
+
 # --- attendance ---------------------------------------------------------------
 
 
@@ -330,38 +383,42 @@ def daily_attendance(ctx):
                   summary=status_summary(days), note=OUT_NOTE)
 
 
-def _grid(ctx):
+def _grid(ctx, *, shown, days_shown):
+    """One line per person: a letter per day, then what the days add up to."""
     f = ctx.filters
-    days = list(records(ctx))
+    days, inactive = without_the_inactive(records(ctx))
+    if ctx.include_hidden:
+        days, inactive = records(ctx), 0        # one person's own profile
     today = timezone.localdate()
-    columns = PERSON + [Column(f"{day:%a}"[:2] + f" {day.day}", True, 0.55, kind="code",
-                               today=day == today) for day in f.days] + [
-        Column("Present", True, 0.8, kind="number"), Column("Late", True, 0.7, kind="number"),
-        Column("Absent", True, 0.8, kind="number"),
-        Column("Leave", True, 0.8, kind="number"), Column("Off", True, 0.7, kind="number"),
-        Column("Worked", True, 0.9, kind="duration"),
-        Column("Late (min)", True, 0.8, kind="number"),
-        Column("Early out (min)", True, 0.9, kind="number"),
-        Column("Times out", True, 0.8, kind="number"),
-        Column("Time out", True, 0.8, kind="duration"),
-        Column("Overtime", True, 0.9, kind="duration"),
-    ]
+    columns = [Column("Employee ID", weight=1), Column("Employee", weight=2.6, key="employee"),
+               Column("Branch", weight=1.4, shown=False)] + [
+        Column(f"{day:%a}"[:2] + f" {day.day}", True, 0.55, kind="code", today=day == today,
+               key="days", shown=days_shown, group="Each day") for day in f.days] + _total_columns(shown)
     rows = []
     for first, own in by_employee(days):
         on = {record.work_date: record for record in own}
-        t = totals(own)
-        rows.append(person(first) + [code_of(on.get(day)) for day in f.days] + [
-            t["present"], t["late_days"], t["absent"], t["leave"], t["off"],
-            hm(t["worked"]), t["late_minutes"], t["early_out_minutes"], t["times_out"],
-            hm(t["time_out"]), hm(t["overtime"])])
-    return Result(columns=columns, rows=rows, summary=status_summary(days), legend=LEGEND,
-                  grid=True, legend_items=LEGEND_ITEMS,
-                  note="Late: days late. Times out and Time out: leaving the office between "
-                       "check-in and check-out, how often and for how long in all.")
+        rows.append(named(first) + [_branch(first)] + [code_of(on.get(day)) for day in f.days]
+                    + _total_cells(own))
+    return Result(columns=columns, rows=rows, summary=period_summary(days), legend=LEGEND,
+                  grid=True, legend_items=LEGEND_ITEMS, note=TOTALS_NOTE + _left_out(inactive))
 
 
-weekly_attendance = _grid
-monthly_attendance = _grid
+def period_summary(days):
+    """The few numbers above a week's or month's table."""
+    t = totals(days)
+    return [("People", len({day.employee_id for day in days})), ("Present", t["present"]),
+            ("Absent", t["absent"]), ("Leave", t["leave"]), ("Late", t["late_days"]),
+            ("Worked", hm(t["worked"])), ("Overtime", hm(t["overtime"]))]
+
+
+def weekly_attendance(ctx):
+    """Opens with the seven days and the totals that matter for a week."""
+    return _grid(ctx, shown=WEEK_TOTALS, days_shown=True)
+
+
+def monthly_attendance(ctx):
+    """Opens with the totals; the month's days, thirty-one columns, are a choice."""
+    return _grid(ctx, shown=PERIOD_TOTALS, days_shown=False)
 
 
 def custom_attendance(ctx):
@@ -373,28 +430,14 @@ def custom_attendance(ctx):
         return Result(columns=_day_columns(with_date=True),
                       rows=[_day_row(ctx, r, with_date=True) for r in days],
                       summary=status_summary(days), note=OUT_NOTE)
-    rows = []
-    for first, own in by_employee(days):
-        t = totals(own)
-        rows.append(person(first) + [_branch(first), department(first), len(own),
-                    t["present"], t["late_days"], t["absent"], t["leave"],
-                    t["off"], hm(t["worked"]), t["late_minutes"], t["early_out_minutes"],
-                    t["times_out"], hm(t["time_out"]), hm(t["overtime"])])
     return Result(
-        columns=PERSON + PLACE + [
-            Column("Days", True, 0.7, kind="number"), Column("Present", True, 0.8, kind="number"),
-            Column("Late", True, 0.7, kind="number"),
-            Column("Absent", True, 0.8, kind="number"), Column("Leave", True, 0.8, kind="number"),
-            Column("Holiday / off", True, 0.9, kind="number"),
-            Column("Worked", True, 0.9, kind="duration"),
-            Column("Late (min)", True, 0.9, kind="number"),
-            Column("Early out (min)", True, 0.9, kind="number"),
-            Column("Times out", True, 0.8, kind="number"),
-            Column("Time out", True, 0.8, kind="duration"),
-            Column("Overtime", True, 0.9, kind="duration")],
-        rows=rows, summary=status_summary(days),
-        note="Late: days late. Times out and Time out: leaving the office between check-in "
-             "and check-out, how often and for how long in all.")
+        columns=[Column("Employee ID", weight=1), Column("Employee", weight=2.6, key="employee"),
+                 Column("Branch", weight=1.4, shown=False),
+                 Column("Days", True, 0.7, kind="number", shown=False)] + _total_columns(PERIOD_TOTALS),
+        rows=[named(first) + [_branch(first), len(own)] + _total_cells(own)
+              for first, own in by_employee(days)],
+        summary=period_summary(days),
+        note=TOTALS_NOTE)
 
 
 # --- absent and late ------------------------------------------------------------
@@ -523,7 +566,12 @@ def overtime(ctx):
               OvertimeDecision.Status.APPROVED: "Approved",
               OvertimeDecision.Status.REJECTED: "Rejected",
               ot.WAITING: "Waiting for a decision", ot.TOO_SHORT: "Too short to pay"}
-    days = list(_stored(ctx).filter(is_open=False).filter(ot.CANDIDATES)
+    # Overtime hours set by hand for a period, on its days (payroll/counted.py).
+    by_hand = {day.pk: day for day in counted.changes(
+        ctx.company_id, ctx.filters.first, ctx.filters.last).values() if day.overtime_by_hand}
+    days = list(_stored(ctx).filter(is_open=False)
+                .filter(ot.CANDIDATES | Q(pk__in=[pk for pk, day in by_hand.items()
+                                                  if day.calculated_overtime_minutes]))
                 .prefetch_related("sessions").distinct())
     decisions = {
         (d.employee_id, d.work_date): d
@@ -533,8 +581,8 @@ def overtime(ctx):
     } if days else {}
     rules_by_month, rows, totals_ = {}, [], Counter()
     for r in days:
-        claim = ot.claim_for(r)
-        if not claim.exists:
+        claim, hand = ot.claim_for(r), by_hand.get(r.pk)
+        if not claim.exists and hand is None:
             continue
         month = r.work_date.replace(day=1)
         if month not in rules_by_month:
@@ -543,15 +591,19 @@ def overtime(ctx):
         decision = decisions.get((r.employee_id, r.work_date))
         row = ot.Row(record=r, claim=claim, decision=decision,
                      state=ot.state_of(claim, decision, rules))
-        paid = rules.payable_overtime(row.approved_minutes)
-        totals_.update(minutes=claim.minutes, approved=row.approved_minutes, paid=paid)
-        if row.state == ot.WAITING:
+        approved = row.approved_minutes
+        paid = rules.payable_overtime(approved)
+        if hand is not None:
+            approved = paid = hand.calculated_overtime_minutes
+        totals_.update(minutes=claim.minutes, approved=approved, paid=paid)
+        if row.state == ot.WAITING and hand is None:
             totals_["waiting"] += 1
         rows.append([when(r.work_date)] + person(r) + [
             _branch(r), r.get_attendance_status_display(),
             clock(r.scheduled_end_at, ctx.zone) if claim.overtime_from else "Day off",
             clock(r.last_out_at, ctx.zone) if claim.open_from is None else "Not scanned out",
-            hm(claim.minutes), hm(row.approved_minutes), hm(paid), labels.get(row.state, row.state)])
+            hm(claim.minutes), hm(approved), hm(paid),
+            "Set by hand" if hand is not None else labels.get(row.state, row.state)])
     added_up = any(rules.balance_weekly or rules.balance_monthly for rules in rules_by_month.values())
     return Result(columns=[Column("Date", weight=1.1)] + PERSON + [
         Column("Branch", weight=1.3), Column("Status", weight=1, kind="status"),
@@ -564,7 +616,8 @@ def overtime(ctx):
         note="As on the Overtime page: time after the shift ends, and every minute worked on "
              "a day off. Scanning out approves it automatically; a day nobody scanned out of "
              "waits for a decision. Paid is what salary pays after the company's minimum and "
-             "rounding." + (" Where the salary settings add up the hours of the whole week or month, longer "
+             "rounding. Set by hand: the hours typed on Attendance > Summary for the week or month, "
+             "shared over its days." + (" Where the salary settings add up the hours of the whole week or month, longer "
                             "days first make up for late ones: the payslip shows the overtime paid."
                             if added_up else ""),
         empty="No overtime in this period.")

@@ -207,6 +207,7 @@ class ReportExportView(OneReportView):
     )
     def get(self, request, slug):
         from common import exports
+        from reports.columns import narrowed
         from reports.views import _download
 
         report = _report(slug)
@@ -214,6 +215,7 @@ class ReportExportView(OneReportView):
         if fmt not in ("xlsx", "pdf"):
             refuse({"file_type": ["xlsx or pdf."]})
         membership, f, result, described = _built(request, report)
+        result = narrowed(result)          # the columns the page opens with
         try:
             exports.check_size(len(result.rows), fmt, noun="report rows")
         except exports.TooManyRows as refusal:

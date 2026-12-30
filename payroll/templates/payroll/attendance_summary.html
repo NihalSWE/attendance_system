@@ -82,12 +82,13 @@
                 <input type="hidden" name="month" value="{{ month }}">
                 {% if pay_group %}<input type="hidden" name="group" value="{{ pay_group.pk }}"><input type="hidden" name="week" value="{{ week_first|date:'Y-m-d' }}">{% endif %}
                 <input type="hidden" name="back" value="{{ request.get_full_path }}">
-                <label class="summary__field summary__late-who"><span>Employee</span>
+                {# Not a <label> round it: a click in the list would open the browser's own list too. #}
+                <div class="summary__field summary__late-who"><label for="late-employee">Employee</label>
                     <select class="input select js-select2" id="late-employee" name="employee" data-placeholder="Choose someone" data-search="always">
                         <option value=""></option>
                         {% for person in late %}<option value="{{ person.employee.pk }}">{% if person.placement.employee_code %}{{ person.placement.employee_code }} · {% endif %}{{ person.employee.full_name }} · {{ person.placement.department.name }} · placed {{ person.placed_on|date:"d M Y" }}{% if person.scanned %} · scanned in this period{% elif person.likely %} · joined {{ person.employee.joining_date|date:"d M Y" }}{% endif %}</option>{% endfor %}
                     </select>
-                </label>
+                </div>
                 <label class="summary__field"><span>Count them from</span>
                     <input class="input" type="date" id="late-from" name="count_from" value="{{ first|date:'Y-m-d' }}">
                 </label>

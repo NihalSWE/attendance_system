@@ -22,6 +22,7 @@ from base_template.tables import table_queryset
 from common import exports
 from common.tenant import use_company
 from organization.models import Branch
+from payroll import counted
 
 HEADERS = ["Date", "Employee ID", "Employee", "Branch", "Status", "In", "Out",
            "Worked (min)", "Late (min)", "Payable", "Note"]
@@ -95,14 +96,15 @@ def export_daily_list(request, company_id, daily, fmt):
         scope_name = _scope_name(daily["visible"], branch)
 
         rows = []
-        for record in queryset:
+        for record in counted.merge(queryset, daily["by_hand"]):
             assignment = record.employee_assignment
             rows.append([
                 record.work_date,
                 assignment.employee_code if assignment else "",
                 record.employee.full_name,
                 record.branch.name if record.branch_id else "",
-                record.get_attendance_status_display(),
+                record.get_attendance_status_display()
+                + (" (by hand)" if getattr(record, "by_hand", False) else ""),
                 _clock(record.first_in_at, zone),
                 _clock(record.last_out_at, zone),
                 record.worked_minutes or 0,
@@ -195,7 +197,7 @@ def export_calendar(request, membership, employee, calendar, year, month):
              f"Absent {summary['absent']} · "
              f"Leave {summary['leave']} · Holiday {summary['holiday']} · "
              f"Weekly off {summary['weekly_off']} · Incomplete {summary['incomplete']} · "
-             f"In office {summary['in_office']}")
+             f"In office {summary['in_office']} · Overtime {summary['overtime']}")
     now = timezone.localtime()
     first = calendar["month_start"]
     lines = [f"{heading} · {first:%B %Y}", strip,

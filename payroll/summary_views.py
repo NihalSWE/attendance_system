@@ -29,7 +29,7 @@ from common.tenant import use_company
 from employees.models import EmployeeCompensation
 from organization.models import Branch, Department
 from organization.views import _company_or_redirect
-from payroll import late_placed, overrides, overtime_overrides, periods
+from payroll import late_placed, overrides, overtime_overrides, periods, refresh
 from payroll.models import PayrollRun
 from payroll.services import period_records
 from payroll.views import _pay_choice
@@ -274,18 +274,26 @@ def summary_save(request, employee_id):
     company_id, bail = _company_or_redirect(request)
     if bail:
         return bail
+    period = _period_args(company_id, request.POST)
     try:
         row = overrides.set_override(
             actor=request.user, company_id=company_id, employee_id=employee_id,
             present_days=request.POST.get("present_days"), hours=request.POST.get("hours"),
-            reason=request.POST.get("reason", ""), **_period_args(company_id, request.POST))
+            reason=request.POST.get("reason", ""), **period)
     except (ValidationError, PermissionDenied) as exc:
         if isinstance(exc, PermissionDenied):
             return fetch.refused(message=str(exc), status=403)
         return fetch.refused_errors(exc)
     value = (f"{row.present_days} present days" if row.present_days is not None
              else f"{row.hours.normalize():f} hours")
-    return fetch.saved(f"Saved: {value}. Generate the salary again to pay it.", _back(request, employee_id))
+    return fetch.saved(f"Saved: {value}. {_salary_follows(request, company_id, employee_id, period)}",
+                       _back(request, employee_id))
+
+
+def _salary_follows(request, company_id, employee_id, period):
+    """Bring the draft payslip in line with what was just saved, and say so."""
+    return refresh.said(refresh.payslips(actor=request.user, company_id=company_id, employee_id=employee_id,
+                                         first=period["first"], last=period["last"]))
 
 
 @login_required
@@ -297,12 +305,13 @@ def summary_overtime(request, employee_id):
     if bail:
         return bail
     revert = request.POST.get("action") == "revert"
+    period = _period_args(company_id, request.POST)
     try:
         row = overtime_overrides.save_for_period(
             actor=request.user, company_id=company_id, employee_id=employee_id, revert=revert,
             hours=request.POST.get("ot_hours", ""), day_off_hours=request.POST.get("ot_day_off_hours") or 0,
             reason=request.POST.get("ot_reason", "") or ("Back to the scans" if revert else ""),
-            **_period_args(company_id, request.POST))
+            **period)
     except (ValidationError, PermissionDenied) as exc:
         if isinstance(exc, PermissionDenied):
             return fetch.refused(message=str(exc), status=403)
@@ -310,12 +319,12 @@ def summary_overtime(request, employee_id):
         if hasattr(exc, "error_dict"):
             exc = ValidationError({named.get(key, key): value for key, value in exc.error_dict.items()})
         return fetch.refused_errors(exc)
+    follows = _salary_follows(request, company_id, employee_id, period)
     if revert:
-        return fetch.saved("Overtime follows the scans again. Generate the salary (again) to pay it.",
-                           _back(request, employee_id))
+        return fetch.saved(f"Overtime follows the scans again. {follows}", _back(request, employee_id))
     return fetch.saved(f"Saved: {row.hours.normalize():f} overtime hours"
                        + (f" and {row.day_off_hours.normalize():f} day-off hours" if row.day_off_hours else "")
-                       + ". Generating the salary pays them.", _back(request, employee_id))
+                       + f". {follows}", _back(request, employee_id))
 
 
 @login_required
@@ -356,12 +365,12 @@ def summary_revert(request, employee_id):
     company_id, bail = _company_or_redirect(request)
     if bail:
         return bail
+    period = _period_args(company_id, request.POST)
     try:
-        overrides.revert(actor=request.user, company_id=company_id, employee_id=employee_id,
-                         **_period_args(company_id, request.POST))
+        overrides.revert(actor=request.user, company_id=company_id, employee_id=employee_id, **period)
     except (ValidationError, PermissionDenied) as exc:
         if isinstance(exc, PermissionDenied):
             return fetch.refused(message=str(exc), status=403)
         return fetch.refused_errors(exc)
-    return fetch.saved("Back to scans: the salary follows the check-ins and check-outs again.",
-                       _back(request, employee_id))
+    return fetch.saved("Back to scans: the days follow the check-ins and check-outs again. "
+                       + _salary_follows(request, company_id, employee_id, period), _back(request, employee_id))

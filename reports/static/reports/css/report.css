@@ -137,6 +137,46 @@
     white-space: nowrap;
 }
 
+/* Name, with designation and department small under it. */
+.report-name { display: block; font-weight: 600; }
+.report-under { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.report-cell--plus { color: var(--success-ink); }
+.report-cell--minus { color: var(--danger-ink); }
+
+/* The Columns button: a box of ticks under it. */
+.report-columns { position: relative; }
+.report-columns > summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
+.report-columns > summary::-webkit-details-marker { display: none; }
+.report-columns__box {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    width: 380px;
+    max-width: calc(100vw - 32px);
+    padding: var(--s4);
+    background: var(--surface);
+    border: 1px solid var(--field);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-lg);
+}
+.report-columns__title { margin: 0 0 var(--s2); font-weight: 600; }
+.report-columns__list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--s3); max-height: 320px; overflow-y: auto; }
+.report-columns__item { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 13px; cursor: pointer; }
+.report-columns__foot { display: flex; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }
+
+@media (max-width: 640px) {
+    /* Across the screen, under the filters: the button may stand at either edge. */
+    .report-columns { position: static; }
+    .report-columns__box { left: 16px; right: 16px; top: auto; width: auto; max-width: none; margin-top: 6px; }
+}
+
+/* A number's heading takes two lines, so the totals fit a laptop's width. */
+.report-table thead th, .report-table tbody td { padding-left: 8px; padding-right: 8px; }
+.report-table thead th.numeric { white-space: normal; min-width: 56px; letter-spacing: .02em; }
+.report-table--grid thead th.report-day { min-width: 0; padding-left: 2px; padding-right: 2px; }
+.report-table--grid tbody td.report-day { padding-left: 2px; padding-right: 2px; }
+
 /* A day's letter. */
 .report-code {
     display: inline-grid;

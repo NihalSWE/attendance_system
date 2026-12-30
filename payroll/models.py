@@ -1358,6 +1358,8 @@ class SalarySheetPad(TenantOwned, ActorTracked):
     # Empty = no code on the sheet.
     weekly_code_prefix = models.CharField(max_length=10, blank=True, default="WW")
     monthly_code_prefix = models.CharField(max_length=10, blank=True, default="MS")
+    # The table's columns (payroll.salary_sheet.COLUMNS keys); empty = the usual ones (2026-12-30).
+    columns = models.JSONField(default=list, blank=True)
     # One label per line; empty = no signature lines.
     signatures = models.TextField(blank=True, default="Prepared By\nChecked By\nApproved By")
 

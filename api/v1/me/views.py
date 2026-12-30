@@ -41,6 +41,7 @@ from leaves.models import LeaveDay, LeaveRequest, LeaveType
 from organization import employee_profile as profile
 from organization import employee_records as records
 from organization import employee_self as self_service
+from payroll import counted
 from tenants.models import Company
 
 AREA = "me"
@@ -463,6 +464,7 @@ class AttendanceDayView(MeView):
                   .filter(employee=employee, work_date=day).first())
         scans, shift = [], ""
         if record is not None:
+            [record] = counted.as_counted(request.company_id, [record])
             built = month_view.build_day_detail(record=record,
                                                 company_timezone=_zone_name(request.company_id))
             scans = [{"time": line["time"], "label": line["label"],
@@ -835,6 +837,8 @@ class BranchAttendanceView(MeView):
             recalculate(request.company_id, start=on, end=on, employee_ids=ids)
         days = {r.employee_id: r for r in AttendanceRecord.objects.filter(
             employee_id__in=ids, work_date=on, branch_id__in=branches)}
+        by_hand = counted.changes(request.company_id, on, on, ids) if ids else {}
+        days = dict(zip(days, counted.merge(days.values(), by_hand)))
         live = statuses_for(request.company_id, employee_ids=ids) if ids and on == today else {}
         out = []
         for placed in chunk:

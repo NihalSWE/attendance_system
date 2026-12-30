@@ -34,6 +34,7 @@ from attendance.services import refresh
 from common.tenant import use_company
 from organization.access_services import people
 from organization.models import Department
+from payroll import counted
 from tenants.models import Company
 
 #: A table holds at most this many rows; the page it links to holds them all.
@@ -177,6 +178,15 @@ STATUS_FILTER = {
     "incomplete": Q(attendance_status=Status.INCOMPLETE),
     "inactive": Q(attendance_status=Status.INACTIVE),
 }
+#: The same, for a day changed by hand on Attendance -> Summary (payroll/counted.py).
+STATUS_IS = {
+    "late": lambda day: day.late_minutes > 0, "early_out": lambda day: day.early_out_minutes > 0,
+    "on_leave": lambda day: day.attendance_status == Status.LEAVE,
+    "present": lambda day: day.attendance_status in (Status.PRESENT, Status.HALF_DAY),
+    "absent": lambda day: day.attendance_status == Status.ABSENT,
+    "incomplete": lambda day: day.attendance_status == Status.INCOMPLETE,
+    "inactive": lambda day: day.attendance_status == Status.INACTIVE,
+}
 #: The Daily list's own status filter, where it has one.
 LIST_STATUS = {"present": "present", "absent": "absent", "on_leave": "leave",
                "incomplete": "incomplete", "inactive": "inactive"}
@@ -215,12 +225,14 @@ def attendance_days(actor, company_id, ask):
     zone = _zone(company_id)
     with use_company(company_id):
         queryset = _days(company_id, visible, ask, person)
+        by_hand = counted.changes(company_id, first, last, [person.pk] if person is not None else None)
         if ask.status:
-            queryset = queryset.filter(STATUS_FILTER[ask.status])
+            queryset = counted.narrow(queryset, STATUS_FILTER[ask.status], by_hand, STATUS_IS[ask.status])
         total = queryset.count()
         how_many = queryset.values("employee_id").distinct().count()
-        records = list(queryset.select_related("employee", "branch", "employee_assignment")
-                       .order_by("work_date", "employee__first_name", "employee__last_name")[:LIMIT])
+        records = counted.merge(queryset.select_related("employee", "branch", "employee_assignment")
+                                .order_by("work_date", "employee__first_name", "employee__last_name")[:LIMIT],
+                                by_hand)
     rows = [[
         Cell(f"{record.work_date:%a} {day(record.work_date)}", _calendar(record.employee_id, record.work_date),
              sort=record.work_date.toordinal()),
@@ -268,6 +280,15 @@ def attendance_counts(actor, company_id, ask):
             last_name=F("employee__last_name"), public_id=F("employee__public_id")).annotate(
             code=Max("employee_assignment__employee_code"), branch=Max("branch__name"),
             days=Count("pk"), **{key: Count("pk", filter=STATUS_FILTER[key]) for key, _ in COUNTS}))
+        by_hand = counted.changes(company_id, first, last, [row["employee_id"] for row in found]) if found else {}
+        before = {day.pk: day for day in queryset.filter(pk__in=[day.pk for day in by_hand.values()])} if by_hand else {}
+    people_found = {row["employee_id"]: row for row in found}
+    for day_now in by_hand.values():
+        if day_now.pk not in before:
+            continue             # not one of the days asked about (another branch)
+        for key, _label in COUNTS:
+            people_found[day_now.employee_id][key] += (STATUS_IS[key](day_now)
+                                                       - STATUS_IS[key](before[day_now.pk]))
     for row in found:
         row["name"] = " ".join(part for part in (row["first_name"], row["middle_name"], row["last_name"]) if part)
     if ask.status:

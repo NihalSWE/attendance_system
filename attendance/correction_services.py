@@ -35,6 +35,7 @@ from common.exceptions import NotInThisCompany
 from common.tenant import use_company
 from employees.models import Employee
 from organization.services import require_company_membership
+from payroll.refresh import after_day_change
 
 Type = AttendanceCorrection.CorrectionType
 Status = AttendanceCorrection.Status
@@ -129,6 +130,8 @@ def _finish(*, actor, membership, correction, before, record, action):
             "proposed_status": correction.proposed_status,
         },
     )
+    after_day_change(actor=actor, company_id=membership.company_id,
+                     employee_id=correction.employee_id, work_date=correction.work_date)
     return correction
 
 

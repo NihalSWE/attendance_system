@@ -53,6 +53,11 @@ def cell(value, column):
                                 text), css)
     if kind in ("number", "duration", "clock") and text in _ZERO:
         return Cell(_EMPTY, numeric)
+    if getattr(value, "under", ""):
+        return Cell(format_html('<strong class="report-name">{}</strong><small class="report-under">{}</small>',
+                                text, value.under), numeric)
+    if column.key == "difference":
+        numeric += " report-cell--minus" if text.startswith("-") else " report-cell--plus"
     return Cell(format_html("{}", text), f"{numeric} mono".strip() if kind else numeric)
 
 

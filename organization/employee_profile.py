@@ -208,17 +208,15 @@ def set_report_visibility(*, actor, company_id, employee_id, hidden):
 # --- the summaries, from the report builders ----------------------------------
 
 
-#: The monthly grid's total columns, in its order (reports.builders._grid).
-GRID_TOTALS = ["Present", "Late", "Absent", "Leave", "Off", "Worked",
-               "Late (min)", "Early out (min)", "Times out", "Time out", "Overtime"]
-PROFILE_TOTALS = ["Present", "Late", "Absent", "Leave", "Off", "Worked",
-                  "Times out", "Time out"]
+#: The month's totals on the profile: its words, and the grid's column (reports.builders).
+PROFILE_TOTALS = {"Present": "present", "Late": "late", "Absent": "absent", "Leave": "leave", "Off": "off",
+                  "Worked": "worked", "Overtime": "overtime", "Times out": "times-out", "Time out": "time-out"}
 
 
-def _month_totals(values):
-    found = dict(zip(GRID_TOTALS, values)) if values else {}
-    return {label: found.get(label, "0:00" if label in ("Worked", "Time out") else 0)
-            for label in PROFILE_TOTALS}
+def _month_totals(columns, row):
+    found = {column.key: value for column, value in zip(columns, row)} if row else {}
+    return {label: found.get(key, "0:00" if label in ("Worked", "Overtime", "Time out") else 0)
+            for label, key in PROFILE_TOTALS.items()}
 
 
 def month_summary(*, company, scope, employee, year, month):
@@ -241,11 +239,12 @@ def month_summary(*, company, scope, employee, year, month):
         "label": f.label,
         "year": year, "month": month,
         # The grid's one line: a code per day, then the totals.
-        "days": [(day, row[2 + i] if row else "") for i, day in enumerate(days)],
+        "days": list(zip(days, [value for column, value in zip(grid.columns, row) if column.kind == "code"]
+                         if row else [""] * len(days))),
         # The grid's totals, and how often and how long they were out of the
-        # office (2026-09-30); its late and early-out minutes and overtime are
-        # shown elsewhere on the profile.
-        "totals": _month_totals(row[2 + len(days):] if row else None),
+        # office (2026-09-30); its late and early-out minutes are shown elsewhere
+        # on the profile.
+        "totals": _month_totals(grid.columns, row),
         "absent_dates": absent.rows[0][5] if absent.rows else "",
         "late_dates": late.rows[0][7] if late.rows else "",
         "late_minutes": late.rows[0][5] if late.rows else 0,

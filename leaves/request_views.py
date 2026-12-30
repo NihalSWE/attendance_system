@@ -23,6 +23,7 @@ from leaves.forms import RequestLeaveForm, DecideLeaveForm
 from leaves.models import LeaveRequest, LeaveType
 from leaves import workflow
 from leaves.policies import left_for
+from payroll import counted
 
 
 @login_required
@@ -165,6 +166,8 @@ def branch_attendance(request):
                 recalculate(request.company_id, start=on, end=on, employee_ids=ids)
             records = {record.employee_id: record for record in AttendanceRecord.objects.filter(
                 employee_id__in=ids, work_date=on, branch_id__in=workflow.branch_ids(member))}
+            by_hand = counted.changes(request.company_id, on, on, ids) if ids else {}
+            records = {pk: day for pk, day in zip(records, counted.merge(records.values(), by_hand))}
             live = statuses_for(request.company_id, employee_ids=ids) if ids and on == today else {}
             rows = [{'placement': p, 'record': records.get(p.employee_id), 'now': live.get(p.employee_id)} for p in page]
     return render(request, 'leaves/branch_attendance.html', {

@@ -18,6 +18,7 @@ from django.db.models import Q
 
 from attendance.models import AttendanceRecord
 from attendance.pairing import BETWEEN_NOTE
+from payroll import counted
 
 # Monday first, as the spec asks and as the rest of the project's calendars do.
 WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -131,7 +132,7 @@ class Day:
         if self.record.attendance_status == AttendanceRecord.AttendanceStatus.LEAVE:
             paid = (self.record.payable_fraction or 0) > 0
             return f"{base} ({'paid' if paid else 'unpaid'})"
-        return base
+        return f"{base} (by hand)" if getattr(self.record, "by_hand", False) else base
 
     @property
     def is_late(self):
@@ -217,7 +218,8 @@ def build_month(*, employee, year, month, company_timezone, today=None, branches
             if departments:
                 matches |= Q(employee_assignment__department_id__in=departments)
             queryset = queryset.filter(matches)
-    records = {record.work_date: record for record in queryset}
+    # Days changed by hand on Attendance -> Summary, as the salary counts them.
+    records = {record.work_date: record for record in counted.as_counted(employee.company_id, list(queryset))}
 
     days = [
         Day(first + datetime.timedelta(days=offset), records.get(
@@ -254,6 +256,7 @@ def summarise(days):
     }
     worked = 0
     inside = 0
+    overtime = 0
     S = AttendanceRecord.AttendanceStatus
     for day in days:
         record = day.record
@@ -261,6 +264,7 @@ def summarise(days):
             continue
         worked += record.worked_minutes or 0
         inside += inside_minutes(record)
+        overtime += record.calculated_overtime_minutes or 0
         if record.attendance_status in (S.PRESENT, S.HALF_DAY):   # whoever came in
             counts["present"] += 1
         elif record.attendance_status == S.ABSENT:
@@ -279,6 +283,7 @@ def summarise(days):
             counts["late"] += 1
     counts["in_office"] = hours_and_minutes(inside)
     counts["worked"] = hours_and_minutes(worked)
+    counts["overtime"] = hours_and_minutes(overtime)
     return counts
 
 

@@ -37,7 +37,7 @@ from common.choices import ActiveStatus
 from organization.employee_detail_services import company_today
 from organization.models import Branch, Department
 from organization.views import _company_or_redirect
-from payroll import generate_jobs, overtime, overtime_overrides, paygroups, penalties, periods, policy
+from payroll import counted, generate_jobs, overtime, overtime_overrides, paygroups, penalties, periods, policy
 from payroll.forms import (
     _ordinal,
     GeneralSettingsForm,
@@ -1289,7 +1289,7 @@ def overtime_decide(request, pk):
             else:
                 message = f"Overtime for {name} on {day:%d %b} rejected; it will not be paid."
             if _draft_run_exists(company_id, day):
-                message += f" Generate {day:%B} salary again to include it."
+                message += f" Their draft payslip is worked out again with it."
             messages.success(request, message)
             return redirect(_overtime_list_url(day))
     return render(request, "payroll/overtime_decide.html", {
@@ -1324,7 +1324,7 @@ def overtime_undo(request, pk):
         else "Decision undone; the overtime is approved automatically again."
     )
     if _draft_run_exists(company_id, day):
-        message += f" Generate {day:%B} salary again to include the change."
+        message += f" Their draft payslip is worked out again with the change."
     messages.success(request, message)
     return redirect(_overtime_list_url(day))
 
@@ -1416,6 +1416,8 @@ def payslip_context(record, *, for_employee=False):
             work_date__gte=period.start_date, work_date__lte=period.end_date,
         ).order_by("work_date")
     )
+    # Present days and overtime set by hand, as the pay counts them.
+    days = counted.as_counted(record.company_id, days)
     lines = list(record.lines.all())
     penalty_list = list(
         PenaltyAssessment.objects.select_related("penalty_rule", "approved_by")

@@ -132,12 +132,13 @@ def table_xlsx(*, title, lines, headers, rows, numeric=(), widths=None):
     sheet.append([])
     header_row = sheet.max_row + 1
     sheet.append(list(headers))
-    fill = PatternFill("solid", fgColor="E8ECF1")
+    fill = PatternFill("solid", fgColor="1E3A5F")
     for cell in sheet[header_row]:
-        cell.font = Font(bold=True)
+        cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = fill
     for row in rows:
-        sheet.append([value if value is not None else "" for value in row])
+        # A plain str: a name with its designation under it (reports.builders.Named).
+        sheet.append(["" if value is None else str(value) if isinstance(value, str) else value for value in row])
     for index in numeric:
         letter = get_column_letter(index + 1)
         for (cell,) in sheet.iter_rows(min_row=header_row + 1, min_col=index + 1,
@@ -242,52 +243,68 @@ def _escape(text):
     return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
-def table_pdf(*, title, lines, headers, rows, numeric=(), widths=None, compact=False):
-    """A landscape A4 table: title, filter lines, then the rows.
+def table_pdf(*, title, lines, headers, rows, numeric=(), widths=None, compact=False,
+              subtitle="", address="", logo_path="", summary=(), foot="", tones=None):
+    """A landscape A4 list in the shared design (common/pdf_design.py).
 
-    The header repeats on every page and long cells wrap. ``widths`` are
-    relative column weights; the table fills the page width. ``compact``: a
-    wide grid (a month of days, reports) - smaller type and tighter cells, so
-    forty columns fit across the page.
+    ``title`` "Company — Report" prints the company on the left and the report
+    on the right; ``subtitle`` (the period) under it. ``summary`` is the strip
+    of ``(label, value)`` numbers, ``lines`` the small print over the table and
+    ``foot`` what the bottom of each page says. The heading row repeats on
+    every page, an SL column counts the rows, and long cells wrap. ``widths``
+    are relative column weights; the table fills the page. ``compact``: a grid
+    of many columns - smaller type and tighter cells. ``tones(column, text)``:
+    a cell's colour by name, for the day letters of a grid.
     """
-    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
     from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
+    from common import pdf_design as design
+
     styles = _styles()
-    if compact:
-        styles["cell"] = styles["cell"].clone("cc", fontSize=6, leading=7.5)
-        styles["head"] = styles["head"].clone("hc", fontSize=6, leading=7.5)
     buffer = io.BytesIO()
-    doc, footer = _document(buffer, title)
-    story = [Paragraph(_escape(title), styles["title"])]
-    story += [Paragraph(_escape(line), styles["sub"]) for line in lines]
-    story.append(Spacer(1, 6))
+    doc, _footer = _document(buffer, title)
+    company, dash, name = str(title).partition(" — ")
+    story = [design.letterhead(doc.width, company=company, address=address, title=name if dash else "",
+                               subtitle=subtitle, logo_path=logo_path), Spacer(1, 6)]
+    strip = design.numbers(doc.width, summary)
+    if strip is not None:
+        story += [strip, Spacer(1, 6)]
+    # In line with the letterhead: the page's frame keeps text 6 points in.
+    small = styles["sub"].clone("lines", leftIndent=-6, rightIndent=-6)
+    story += [Paragraph(_escape(line), small) for line in lines if line]
+    story.append(Spacer(1, 5))
 
-    right = styles["cell"].clone("r", alignment=2)
-    head_right = styles["head"].clone("hr", alignment=2)
-    data = [[Paragraph(_escape(str(h)), head_right if i in numeric else styles["head"])
-             for i, h in enumerate(headers)]]
-    for row in rows:
-        data.append([Paragraph(_escape(_cell_text(value)), right if i in numeric else styles["cell"])
-                     for i, value in enumerate(row)])
+    size = 6 if compact else 7.8
+    under = design.style("under", size - 1, ink=design.MUTED, leading=1.2)
+    looks = {align: design.style(f"cell{align}", size, align=align, leading=1.25) for align in (0, 1, 2)}
+    strong = design.style("strong", size, True, leading=1.25)
+    heads = {align: design.style(f"head{align}", size - (0 if compact else 0.3), True, align, "#ffffff", 1.2)
+             for align in (0, 1)}
+    # The numbers stand in the middle of their column, under their heading.
+    data = [[Paragraph("SL", heads[1])] + [
+        Paragraph(_escape(str(h)).replace("\n", "<br/>"), heads[1 if i in numeric else 0])
+        for i, h in enumerate(headers)]]
+    for number, row in enumerate(rows, start=1):
+        cells = [Paragraph(str(number), looks[1])]
+        for i, value in enumerate(row):
+            text = _cell_text(value)
+            tone = tones(i, text) if tones is not None else ""
+            if getattr(value, "under", ""):
+                cells.append(design.name_cell(value, strong, under))
+            elif tone:
+                cells.append(Paragraph(f'<font color="{design.TONES[tone]}"><b>{_escape(text)}</b></font>',
+                                       looks[1]))
+            else:
+                cells.append(Paragraph(_escape(text), looks[1 if i in numeric else 0]))
+        data.append(cells)
 
-    weights = [(widths or {}).get(i, 1) for i in range(len(headers))]
+    weights = [0.5] + [(widths or {}).get(i, 1) for i in range(len(headers))]
     total = sum(weights)
-    col_widths = [doc.width * w / total for w in weights]
-    table = Table(data, colWidths=col_widths, repeatRows=1)
-    table.setStyle(TableStyle([
-        ("FONTNAME", (0, 0), (-1, -1), FONT),    # not the table default, Helvetica
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8ecf1")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f6f8fa")]),
-        ("LINEBELOW", (0, 0), (-1, 0), 0.6, colors.HexColor("#9aa7b5")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-        *([("LEFTPADDING", (0, 0), (-1, -1), 1.5),
-           ("RIGHTPADDING", (0, 0), (-1, -1), 1.5)] if compact else []),
-    ]))
+    table = Table(data, colWidths=[doc.width * w / total for w in weights], repeatRows=1)
+    table.setStyle(TableStyle(design.table_look(2.2 if compact else 3.2, 1.5 if compact else 4)))
     story.append(table)
-    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    doc.build(story, canvasmaker=design.numbered_canvas(foot or str(title), landscape(A4)))
     return buffer.getvalue()
 
 

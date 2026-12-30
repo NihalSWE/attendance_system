@@ -7446,3 +7446,42 @@ Optional bonus for full attendance (Ajay's request; decisions by the user the sa
   "Absent below", used only when that setting is off.
 - The Salary page's total row is lined up with its columns again.
 - Tests: `payroll/tests_came_in.py`.
+
+### Documents redesigned; hand changes show everywhere; select fixed — 2026-12-30
+
+Branch `feature/documents-and-sync`. Migration: **payroll 0020** (`SalarySheetPad.columns`).
+
+**1. What is changed by hand shows everywhere.** Present days, hours and
+overtime set on Attendance > Summary (or Set overtime hours) lived only in the
+salary; reports read the present days but never the overtime, and the draft
+payslip waited to be generated again.
+- `payroll/counted.py` is the one place that says how a day counts: the stored
+  day with the hand-set days, hours and overtime of its period laid over it.
+  Overtime set for a week or month is shared over its days, so days, weeks and
+  months add up. The stored scans are never changed.
+- Read by: all reports (Overtime report: "Set by hand"), the daily list, the
+  calendar, the month edit page, the profile, the payslip's days, My
+  attendance, Ask and the API.
+- `payroll/refresh.py`: after a hand change, a correction or an overtime
+  decision, that person's **draft** payslip is worked out again at once, with
+  the rules of today. Submitted and posted salaries are never touched.
+
+**2. Attendance reports: fewer columns, and a choice.** `reports/columns.py`:
+the **Columns** button ticks what to show; page, Excel and PDF agree, and the
+choice is remembered while signed in. By default the weekly report shows the
+days and six totals; the monthly shows totals only (Working days, Present,
+Absent, Leave, Off days, Late, Expected / Worked hours, Difference, Overtime),
+each day being one tick. Designation and department stand under the name.
+Someone inactive for the whole period is left out, and the report says how many.
+
+**3. PDFs.** `common/pdf_design.py` is the design of every printed list:
+letterhead, strip of numbers, dark heading, light stripes, SL, page x of y.
+The salary sheet (`payroll/salary_sheet.py`) prints Present, Absent, Leave,
+Late, the money columns, Net Payable and Signature; Remarks and the decimal
+"Working Day" are gone. Paid Days appears only where it differs from Present.
+Salary > Salary sheet picks other columns.
+
+**4. The select over a select.** A `<label>` round a Select2 field passed the
+click to the hidden native select, so the browser's own list opened too. The
+"Placed after this month began" picker is fixed, and `forms.js` guards every
+other one.

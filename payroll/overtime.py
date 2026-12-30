@@ -50,6 +50,7 @@ from organization.services import (
 )
 from payroll.models import OvertimeDecision
 from payroll.policy import rules_for
+from payroll.refresh import after_day_change
 
 Status = AttendanceRecord.AttendanceStatus
 DAYS_OFF = (Status.HOLIDAY, Status.WEEKLY_OFF)
@@ -485,6 +486,8 @@ def decide_overtime(*, actor, company_id, record_id, approve, minutes=None,
             action=f"overtime.{decision.status}", obj=decision,
             before=before, after=_snapshot(decision),
         )
+    after_day_change(actor=actor, company_id=company_id, employee_id=record.employee_id,
+                     work_date=record.work_date)
     return decision
 
 
@@ -521,6 +524,8 @@ def undo_overtime_decision(*, actor, company_id, record_id):
             actor=actor, membership=membership, company=membership.company,
             action="overtime.undone", obj=record, before=before, after={"status": after},
         )
+    after_day_change(actor=actor, company_id=company_id, employee_id=record.employee_id,
+                     work_date=record.work_date)
     return after
 
 

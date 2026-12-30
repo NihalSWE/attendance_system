@@ -61,7 +61,7 @@ class SalaryPageTests(OvertimeBase):
         self.assertEqual(reply["Content-Type"], "application/pdf")
         text = pdf_text(reply.content)
         for words in ("Monthly Salary", "Department", "Sewing", "Software", "Total", "Amount In Words",
-                      "Page 1 OF 1"):
+                      "Page 1 of 1"):
             self.assertIn(words, text)
         reply = self.client.get(self.page, {**AUGUST, "format": "xlsx"})
         self.assertIn("spreadsheet", reply["Content-Type"])

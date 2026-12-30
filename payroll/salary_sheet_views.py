@@ -21,6 +21,12 @@ PREFIX_CHARACTERS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 
 
 class SalarySheetPadForm(forms.ModelForm):
+    # The table's columns (2026-12-30); SL, ID, Employee and Net Payable always print.
+    columns = forms.MultipleChoiceField(
+        label="Columns", required=False, widget=forms.CheckboxSelectMultiple,
+        choices=[(column.key, column.label) for column in salary_sheet.COLUMNS
+                 if column.key not in salary_sheet.ALWAYS])
+
     class Meta:
         model = SalarySheetPad
         fields = ("show_logo", "logo", "heading", "sub_heading",
@@ -60,8 +66,9 @@ class SalarySheetPadForm(forms.ModelForm):
         self.fields["sub_heading"].widget.attrs["placeholder"] = address
         for name in ("weekly_title", "monthly_title", "weekly_code_label", "monthly_code_label"):
             self.fields[name].required = False
+        self.initial["columns"] = self.instance.columns or list(salary_sheet.USUAL)
         for name, field in self.fields.items():
-            if name not in ("show_logo", "logo"):
+            if name not in ("show_logo", "logo", "columns"):
                 field.widget.attrs.setdefault("class", "input")
 
     def clean_logo(self):
@@ -93,6 +100,14 @@ class SalarySheetPadForm(forms.ModelForm):
     def clean_monthly_code_prefix(self):
         return self._prefix("monthly_code_prefix")
 
+    def clean_columns(self):
+        """The keys to print, or [] for the usual ones: a company that never
+        chose keeps getting the sheet's own choice."""
+        asked = set(self.cleaned_data.get("columns") or []) | set(salary_sheet.ALWAYS)
+        if asked == set(salary_sheet.USUAL):
+            return []
+        return [column.key for column in salary_sheet.COLUMNS if column.key in asked]
+
     def clean_signatures(self):
         labels = [line.strip() for line in (self.cleaned_data.get("signatures") or "").splitlines() if line.strip()]
         if len(labels) > 8:
@@ -121,6 +136,7 @@ def salary_sheet_settings(request):
     if request.method == "POST" and form.is_valid():
         with use_company(company_id):
             saved = form.save(commit=False)
+            saved.columns = form.cleaned_data["columns"]
             saved.company_id = company_id
             if saved.pk is None:
                 saved.created_by = request.user
@@ -135,6 +151,8 @@ def salary_sheet_settings(request):
         "monthly": salary_sheet.pad_for(company, weekly=False),
         "company": company,
         "logo_url": _logo_url(pad, company),
+        "sheet_columns": [column.label for column in salary_sheet.COLUMNS
+                          if column.key in (salary_sheet.pad_for(company, weekly=True).columns or salary_sheet.USUAL)],
     })
 
 
