@@ -160,14 +160,12 @@ def summarise(records):
 
 
 def expected_minutes(record):
-    """Minutes of work the day's shift expects: its length less an unpaid break."""
+    """Minutes of work the day's shift expects: its whole length (time out of
+    office up to the shift's allowance is working time, 2026-12-30)."""
     shift = getattr(record, "shift", None)
     if shift is None:
         return 0
-    minutes = shift.scheduled_minutes
-    if not shift.break_is_paid:
-        minutes -= shift.default_break_minutes
-    return max(minutes, 0)
+    return max(shift.scheduled_minutes, 0)
 
 
 def _per_day(rules, rate, records, days_in_month):

@@ -65,7 +65,6 @@ class ShiftForm(StyledFormMixin, forms.ModelForm):
             "minimum_full_day_minutes",
             "minimum_half_day_minutes",
             "default_break_minutes",
-            "break_is_paid",
             "overtime_after_minutes",
         )
         labels = {
@@ -75,8 +74,7 @@ class ShiftForm(StyledFormMixin, forms.ModelForm):
             "grace_out_minutes": "Leaving early grace (minutes)",
             "minimum_full_day_minutes": "Full day needs (minutes)",
             "minimum_half_day_minutes": "Absent below (minutes)",
-            "default_break_minutes": "Break (minutes)",
-            "break_is_paid": "The break is paid",
+            "default_break_minutes": "Paid time out of office (minutes)",
             "overtime_after_minutes": "Overtime starts after (minutes)",
         }
         help_texts = {
@@ -90,7 +88,8 @@ class ShiftForm(StyledFormMixin, forms.ModelForm):
                 "and those minutes count as worked. E.g. 5. At most 60."
             ),
             "default_break_minutes": (
-                "The break the shift allows, e.g. 60 for lunch. Unpaid unless ticked below."
+                "Time out of office during the shift, up to this long, is paid and counts as "
+                "working time. Only what goes over it is not paid. Normally 60."
             ),
             "overtime_after_minutes": (
                 "Minutes after the shift's end before overtime counts, e.g. 30. 0 = straight "
@@ -106,15 +105,14 @@ class ShiftForm(StyledFormMixin, forms.ModelForm):
             ),
         }
 
-    # Blank means 0 for these: no grace, no break, overtime straight away.
+    # Blank means 0 for these: no grace, overtime straight away. Paid time out
+    # of office left blank is the normal hour.
     OPTIONAL_MINUTES = ("grace_out_minutes", "default_break_minutes", "overtime_after_minutes")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for name in self.OPTIONAL_MINUTES:
             self.fields[name].required = False
-        # "The break is paid" only means something once there is a break.
-        self.fields["break_is_paid"].widget.attrs["data-show-when"] = "default_break_minutes:>0"
 
     def _minutes_or_zero(self, name):
         value = self.cleaned_data.get(name)
@@ -124,7 +122,8 @@ class ShiftForm(StyledFormMixin, forms.ModelForm):
         return self._minutes_or_zero("grace_out_minutes")
 
     def clean_default_break_minutes(self):
-        return self._minutes_or_zero("default_break_minutes")
+        value = self.cleaned_data.get("default_break_minutes")
+        return Shift._meta.get_field("default_break_minutes").default if value is None else value
 
     def clean_overtime_after_minutes(self):
         return self._minutes_or_zero("overtime_after_minutes")
@@ -196,8 +195,8 @@ class AttendanceSettingsForm(StyledFormMixin, forms.ModelForm):
                 "the first scan is the check-in and the last one the check-out; scans in "
                 "between are not counted. The check-out is decided when the shift ends "
                 "(the latest scan by then, even if they left early; a later scan takes "
-                "over), and worked time is check-in to check-out less the shift's break "
-                "unless the break is paid. Saving measures this month's days again."
+                "over), and worked time is check-in to check-out. "
+                "Saving measures this month's days again."
             ),
             "missing_punch_policy": (
                 "A day with an IN but no OUT. Review required marks it for "

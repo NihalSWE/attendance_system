@@ -33,7 +33,7 @@ the scheduled start to the scheduled end, time after the end is overtime, and
 time before the start is neither — arriving early is normal, and is not paid.
 
 ``payable_fraction`` is what payroll reads: 1, 0.5 or 0. ``worked_minutes`` is
-regular in-office time (plus a paid break) and never includes overtime.
+regular in-office time (plus the paid time out of office) and never includes overtime.
 
 Nobody presses Calculate. ``recalculate()`` is the entry point: ingestion calls
 it for the days a punch batch touches, and the screens call it for days whose
@@ -1051,8 +1051,6 @@ def _shift_minutes(values, worked, shift, by_hand):
     if not by_hand:
         return 0 if status == S.ABSENT and values["check_out_by_rule"] else worked
     expected = shift.scheduled_minutes
-    if not shift.break_is_paid:
-        expected -= shift.default_break_minutes
     if status == S.PRESENT:
         return max(worked, expected)
     if status == S.HALF_DAY:
@@ -1068,7 +1066,6 @@ def _pair(day_punches, window, settings, is_closed, now=None):
         day_punches,
         window_seconds=settings.duplicate_punch_window_seconds,
         break_minutes=getattr(shift, "default_break_minutes", 0),
-        break_is_paid=getattr(shift, "break_is_paid", False),
         scheduled_start=window.scheduled_start,
         scheduled_end=window.scheduled_end,
         grace_in_minutes=getattr(shift, "grace_in_minutes", 0),

@@ -49,6 +49,10 @@ night shift that ends the next day (`ends_next_day`); the length
  "minimum_half_day_minutes": 240, "default_break_minutes": 60}
 ```
 
+`default_break_minutes` is the time out of office, in minutes, that is always
+paid and counts as working time (60 when left out). `break_is_paid` is always
+`true`; sending `false` is refused.
+
 Shifts are never deleted: retire one with its status endpoint, and past
 attendance keeps the shift it was measured against. A change applies from
 now on; recalculate a month to apply it to past days.

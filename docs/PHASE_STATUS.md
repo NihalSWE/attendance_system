@@ -7536,3 +7536,19 @@ Branch `fix/whole-taka-everywhere`. **Deploy: migrate payroll 0021.**
   employee's settings.
 - **Late** on the salary sheet no longer counts absent days with one scan.
 - The errors that stop a salary because of overtime set by hand name the person.
+
+### An hour out of office is always paid — 2026-12-30
+
+Branch `feature/out-of-office-paid`. **Deploy: migrate attendance 0014 and scheduling 0008.**
+
+- Every shift has **Paid time out of office (minutes)**, 60 by default. Time out
+  during the shift, up to that, is working time; only what goes over it is not
+  paid. The "break is paid" choice is gone, for every company.
+- A shift's working time is its **whole length** (07-19 is 12 hours, not 11), so
+  coming an hour late is an hour short. It was hidden when nobody scanned out for
+  lunch. An hour's pay is the day's pay ÷ that length.
+- "First scan in, last scan out" takes nothing off.
+- Shifts that had no allowance (0) get the hour. Days already worked out that
+  change are measured again from the start of last month; finalised salaries are
+  not touched, a draft changes when it is generated again.
+- API: `break_is_paid` is always true; `false` is refused.

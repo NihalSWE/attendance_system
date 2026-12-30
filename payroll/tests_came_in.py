@@ -17,7 +17,7 @@ from payroll.tests_weekly import WeeklyCase
 
 D = datetime.date
 S = AttendanceRecord.AttendanceStatus
-SHIFT = SimpleNamespace(scheduled_minutes=480, break_is_paid=True, default_break_minutes=0,
+SHIFT = SimpleNamespace(scheduled_minutes=480, default_break_minutes=0,
                         minimum_full_day_minutes=420)
 migration = importlib.import_module("attendance.migrations.0013_came_in_is_present")
 
