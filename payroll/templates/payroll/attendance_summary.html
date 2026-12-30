@@ -11,6 +11,7 @@
 {% endblock %}
 {% block extra_js %}
     <script defer src="{% static 'payroll/js/summary.js' %}"></script>
+    <script defer src="{% static 'base_template/js/week_filter.js' %}"></script>
 {% endblock %}
 {% block page %}
 <div class="ui-page summary">
@@ -21,6 +22,7 @@
             <p class="ui-head__sub">{{ run_title }} · {{ first|date:"d M" }} – {{ last|date:"d M Y" }}{% if pay_group %} · {{ pay_group.name }}{% else %} · Monthly staff{% endif %}. The days as the salary counts them; change the present days where the scans are wrong.</p>
         </div>
         <div class="ui-head__actions">
+            {% if report_link %}<a class="ui-btn" href="{{ report_link.url }}">{% include "ui/icon.html" with name="list" %} {{ report_link.label }}</a>{% endif %}
             <a class="ui-btn" href="{% url 'payroll:payroll_home' %}?{{ query }}">{% include "ui/icon.html" with name="coins" %} Go to salary</a>
         </div>
     </div>
@@ -43,8 +45,8 @@
         </select>
         {% if pay_group %}
             <label class="sr-only" for="sum-week">Week</label>
-            <select class="input select" id="sum-week" name="week">
-                {% for week_start, week_end in weeks %}<option value="{{ week_start|date:'Y-m-d' }}"{% if week_start == week_first %} selected{% endif %}>{{ week_start|date:"d M" }} – {{ week_end|date:"d M" }}</option>{% endfor %}
+            <select class="input select input--week" id="sum-week" name="week" data-week-filter="{{ week_starts_on }}" data-today="{{ week_today }}">
+                {% for value, label in weeks %}<option value="{{ value }}"{% if value == week_value %} selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
         {% endif %}
         {% if branches|length > 1 %}

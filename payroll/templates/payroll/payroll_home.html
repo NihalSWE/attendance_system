@@ -14,6 +14,7 @@
 {% endblock %}
 {% block extra_js %}
     <script defer src="{% static 'payroll/js/salary.js' %}"></script>
+    <script defer src="{% static 'base_template/js/week_filter.js' %}"></script>
 {% endblock %}
 {% block page %}
 <div class="ui-page salary">
@@ -209,8 +210,8 @@
             </select>
             {% if pay_group %}
                 <label class="sr-only" for="pay-week">Week</label>
-                <select class="input select" id="pay-week" name="week">
-                    {% for first, last in weeks %}<option value="{{ first|date:'Y-m-d' }}" {% if first == week_first %}selected{% endif %}>{{ first|date:"d M" }} - {{ last|date:"d M" }}</option>{% endfor %}
+                <select class="input select input--week" id="pay-week" name="week" data-week-filter="{{ week_starts_on }}" data-today="{{ week_today }}">
+                    {% for value, label in weeks %}<option value="{{ value }}"{% if value == week_value %} selected{% endif %}>{{ label }}</option>{% endfor %}
                 </select>
             {% endif %}
             {% if branches|length > 1 %}

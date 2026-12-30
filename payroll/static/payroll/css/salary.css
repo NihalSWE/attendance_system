@@ -86,6 +86,7 @@
 .salary__filters > .input,
 .salary__filters > .select2-container,
 .salary__filters > .cs { width: 180px !important; flex: 0 0 auto; }
+.salary__filters > .input--week { width: 230px !important; }
 .salary__filters > .ui-btn { margin-left: auto; }
 .salary__filters > .select2-container { width: 260px !important; }
 .salary__filters .select2-selection--multiple { min-height: 40px; }
