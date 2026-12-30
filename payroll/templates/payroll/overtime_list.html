@@ -32,8 +32,8 @@
         </div>
         <div class="page__actions">
             {% if can_manage %}
-                <a class="btn btn--ghost" href="{% url 'payroll:salary_settings' %}#overtime-rules">
-                    Overtime pay settings
+                <a class="btn btn--ghost" href="{% url 'payroll:overtime_settings' %}">
+                    Overtime settings
                 </a>
             {% endif %}
             {% if salary_link %}

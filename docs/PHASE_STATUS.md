@@ -7552,3 +7552,20 @@ Branch `feature/out-of-office-paid`. **Deploy: migrate attendance 0014 and sched
   change are measured again from the start of last month; finalised salaries are
   not touched, a draft changes when it is generated again.
 - API: `break_is_paid` is always true; `false` is refused.
+
+### Overtime settings page and a new Salary settings layout — 2026-12-30
+
+Branch `feature/salary-settings-pages`. No migration; deploy: collectstatic.
+
+- **Salary → Overtime settings** (`payroll:overtime_settings`, `/salary/settings/overtime/`)
+  is its own page and its own sidebar link: adding up the hours, the rates, the
+  minimum and the blocks. The old `#overtime-rules` address goes there.
+- **Salary settings** shows one section at a time (Overview, Pay and absence,
+  Attendance bonus, Penalty rules, Month and pay day, History); the address says
+  which (`#penalty-rules`). `payroll/js/settings.js`, `payroll/css/settings.css`,
+  built from the ui-* pieces and the new `ui/field.html`.
+- The three rule forms are saved apart: `change_salary_rules(keep_rest=True)`
+  carries every rule the form does not show over from the version before.
+- "Start from" says which salary the month first reaches: with months from the
+  26th, December first reaches the January salary (26 Dec - 25 Jan).
+- API: a rules change no longer switches the attendance bonus off.

@@ -1,106 +1,212 @@
 {% extends "base_template/base.html" %}
 {% load static %}
 {% block title %}
-    Salary settings · Attendance
+    Salary settings · Salary
 {% endblock %}
 {% block extra_css %}
-    <link rel="stylesheet" href="{% static 'base_template/css/platform.css' %}">
+    <link rel="stylesheet" href="{% static 'payroll/css/settings.css' %}">
 {% endblock %}
 {% block extra_js %}
     {{ block.super }}
     <script defer src="{% static 'payroll/js/attendance_bonus.js' %}"></script>
+    <script defer src="{% static 'payroll/js/settings.js' %}"></script>
 {% endblock %}
 {% block page %}
-    <div class="crumbs">
-        <a href="{% url 'dashboard' %}">
-            Dashboard
-        </a>
-        <span class="crumbs__sep" aria-hidden="true">
-            /
-        </span>
-        <a href="{% url 'payroll:payroll_home' %}">
-            Salary
-        </a>
-        <span class="crumbs__sep" aria-hidden="true">
-            /
-        </span>
-        Salary settings
-    </div>
-    <div class="page__head">
+<div class="ui-page">
+    <header class="ui-head">
         <div>
-            <h1 class="page__title">
-                Salary settings
-            </h1>
-            <p class="page__sub">
-                How salary is calculated. A change applies from the month you choose;
-                earlier months keep the rules they had.
-            </p>
+            <div class="ui-head__crumbs"><a href="{% url 'payroll:payroll_home' %}">Salary</a> / Salary settings</div>
+            <h1 class="ui-head__title">Salary settings</h1>
+            <p class="ui-head__sub">A change applies from the month you choose. Earlier months keep the rules they had.</p>
         </div>
-        <div class="page__actions">
-            <a class="btn btn--ghost" href="{% url 'payroll:payroll_home' %}">
-                Back to salary
-            </a>
-        </div>
-    </div>
+    </header>
 
-    <div class="form-page stack">
-        <div class="card">
-            <div class="card__head">
-                <h2>
-                    Rules in force now
-                </h2>
-                {% if current %}
-                    <span class="badge badge--success">
-                        Version {{ current.version_number }}, since {{ current.effective_from|date:"F Y" }}
-                    </span>
-                {% else %}
-                    <span class="badge badge--neutral">
-                        Standard rules
-                    </span>
-                {% endif %}
-            </div>
-            <div class="card__body stack">
+    <div class="set-layout">
+        <nav class="set-nav" aria-label="Salary settings" data-open-section="{{ open_section }}">
+            <a class="set-nav__item" href="#overview">Overview</a>
+            <a class="set-nav__item" href="#pay-rules">Pay and absence</a>
+            <a class="set-nav__item" href="#attendance-bonus">Attendance bonus</a>
+            <a class="set-nav__item" href="#penalty-rules">Penalty rules{% if penalty_rules %} <span class="ui-chip">{{ penalty_rules|length }}</span>{% endif %}</a>
+            <a class="set-nav__item" href="#salary-month">Month and pay day</a>
+            <a class="set-nav__item" href="#history">History</a>
+            <p class="set-nav__title">Own pages</p>
+            <a class="set-nav__item set-nav__item--away" href="{% url 'payroll:overtime_settings' %}" data-overtime-settings>Overtime settings {% include "ui/icon.html" with name="arrow-right" small=True %}</a>
+            <a class="set-nav__item set-nav__item--away" href="{% url 'payroll:pay_groups' %}">Pay groups {% include "ui/icon.html" with name="arrow-right" small=True %}</a>
+            <a class="set-nav__item set-nav__item--away" href="{% url 'payroll:salary_sheet_settings' %}">Salary sheet {% include "ui/icon.html" with name="arrow-right" small=True %}</a>
+            <a class="set-nav__item set-nav__item--away" href="{% url 'payroll:lfa_settings' %}">LFA settings {% include "ui/icon.html" with name="arrow-right" small=True %}</a>
+        </nav>
+
+        <div>
+            {# ---------- Overview: the rules in force, nothing to fill in ---------- #}
+            <section class="set-panel{% if open_section == "overview" %} is-open{% endif %}" id="overview">
                 {% for version in upcoming %}
-                    <div class="alert alert--info">
-                        New rules (version {{ version.version_number }}) apply from {{ version.effective_from|date:"F Y" }}.
-                    </div>
+                    <div class="ui-message ui-message--info ui-message--inline">New rules (version {{ version.version_number }}) apply from {{ version.effective_from|date:"F Y" }}.</div>
                 {% endfor %}
-                <dl class="facts facts--wide">
-                    {% for label, text in summary %}
-                        <dt>
-                            {{ label }}
-                        </dt>
-                        <dd>
-                            {{ text }}
-                        </dd>
-                    {% endfor %}
-                </dl>
-            </div>
-        </div>
-
-        <div class="card" id="penalty-rules">
-            <div class="card__head">
-                <h2>
-                    Penalty rules
-                </h2>
-                <span class="badge badge--neutral">
-                    {{ penalty_rules|length }}
-                </span>
-                <a class="btn btn--primary btn--sm" href="{% url 'payroll:penalty_rule_create' %}">
-                    Add penalty rule
-                </a>
-            </div>
-            {% if not penalty_rules %}
-                <div class="empty server-table-empty">
-                    <div class="empty__title">
-                        No penalty rules
+                <div class="ui-card">
+                    <div class="ui-card__head">
+                        <h2 class="ui-card__title">In use now</h2>
+                        {% if current %}
+                            <span class="ui-chip ui-chip--ok">Version {{ current.version_number }}, since {{ current.effective_from|date:"F Y" }}</span>
+                        {% else %}
+                            <span class="ui-chip">Standard rules</span>
+                        {% endif %}
                     </div>
-                    <div class="empty__text">
-                        Arriving late, leaving early, working short or an absent day cost nothing extra until you add a rule.
-                    </div>
+                    <dl class="set-rules">
+                        {% for label, text, link in summary %}
+                            <div class="set-rules__row">
+                                <dt>{{ label }}</dt>
+                                <dd>{{ text }}</dd>
+                                {% if link %}<a href="{{ link }}" aria-label="Change: {{ label }}">Change</a>{% endif %}
+                            </div>
+                        {% endfor %}
+                    </dl>
                 </div>
-            {% endif %}
-        {% if server_table or penalty_rules %}
+            </section>
+
+            {# ---------- Pay and absence ---------- #}
+            <section class="set-panel{% if open_section == "pay-rules" %} is-open{% endif %}" id="pay-rules">
+                <form class="ui-card" method="post" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" name="section" value="rules">
+                    <div class="ui-card__head"><h2 class="ui-card__title">Pay and absence</h2></div>
+                    <div class="ui-card__body">
+                        {% if rules_form.non_field_errors %}<div class="ui-message ui-message--error ui-message--inline">{{ rules_form.non_field_errors }}</div>{% endif %}
+                        <div class="set-group">
+                            <h3 class="set-group__title">Absent and short days</h3>
+                            <div class="ui-grid-2">
+                                {% include "ui/field.html" with field=rules_form.monthly_proration_method label="One day's pay of monthly staff" hint="Used for absence, unpaid leave and the hourly pay of overtime." %}
+                                {% include "ui/field.html" with field=rules_form.monthly_divisor unit="days" hint="The standard is 30." %}
+                                {% include "ui/field.html" with field=rules_form.absence_deduction_method %}
+                                {% include "ui/field.html" with field=rules_form.incomplete_day_treatment %}
+                            </div>
+                        </div>
+                        <div class="set-group">
+                            <h3 class="set-group__title">Holidays and weekly offs</h3>
+                            {% include "ui/field.html" with field=rules_form.daily_paid_days_off label="Pay daily-rate staff" hint="Their day's pay on a paid holiday or weekly off." %}
+                            {% include "ui/field.html" with field=rules_form.hourly_paid_days_off label="Pay hourly staff" hint="Their shift's hours on a paid holiday or weekly off." %}
+                        </div>
+                        <div class="set-group">
+                            <h3 class="set-group__title">Net salary</h3>
+                            <div class="ui-grid-2">
+                                {% include "ui/field.html" with field=rules_form.money_rounding_increment %}
+                                {% include "ui/field.html" with field=rules_form.money_rounding_mode %}
+                                {% include "ui/field.html" with field=rules_form.maximum_period_deduction_percent label="Penalties can take at most" unit="% of the month" hint="All penalty rules together. Empty = no limit." %}
+                            </div>
+                            {% include "ui/field.html" with field=rules_form.allow_negative_net_pay label="Allow a salary below zero" hint="When the deductions are larger than the pay." %}
+                        </div>
+                    </div>
+                    {% include "payroll/includes/rules_start.html" with form=rules_form save="Save pay rules" %}
+                </form>
+            </section>
+
+            {# ---------- Attendance bonus: the rule, then each department's own ---------- #}
+            <section class="set-panel{% if open_section == "attendance-bonus" %} is-open{% endif %}" id="attendance-bonus">
+                <form class="ui-card" method="post" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" name="section" value="bonus">
+                    <div class="ui-card__head"><h2 class="ui-card__title">Attendance bonus</h2></div>
+                    <div class="ui-card__body" data-bonus-settings>
+                        {% if bonus_form.non_field_errors %}<div class="ui-message ui-message--error ui-message--inline">{{ bonus_form.non_field_errors }}</div>{% endif %}
+                        <p class="set-lead">A bonus for being present. Late days and days without a check-out count as present; leave and absent days do not. Nobody gets it for a month or week they joined or left in.</p>
+                        <div class="set-group">
+                            <h3 class="set-group__title">Monthly staff</h3>
+                            {% include "ui/field.html" with field=bonus_form.bonus_monthly label="A bonus every salary month" %}
+                            <div class="ui-grid-2">
+                                {% include "ui/field.html" with field=bonus_form.bonus_monthly_rule label="Who gets it" hint="Also used for the once-a-month bonus of weekly workers." %}
+                                {% include "ui/field.html" with field=bonus_form.bonus_monthly_days label="Present at least" unit="days" %}
+                            </div>
+                        </div>
+                        <div class="set-group">
+                            <h3 class="set-group__title">Weekly workers</h3>
+                            {% include "ui/field.html" with field=bonus_form.bonus_weekly label="A bonus every week" %}
+                            {% include "ui/field.html" with field=bonus_form.bonus_weekly_by_month label="A bonus once a month instead" hint="Paid in the last week of the month." %}
+                            <p class="field__help" data-only-one-note hidden>Every week or once a month, not both: the other one was switched off.</p>
+                            <div class="ui-grid-2">
+                                {% include "ui/field.html" with field=bonus_form.bonus_weekly_rule label="Who gets the weekly bonus" %}
+                                {% include "ui/field.html" with field=bonus_form.bonus_weekly_days label="Present at least" unit="days" %}
+                            </div>
+                        </div>
+                        <div class="set-group">
+                            <h3 class="set-group__title">How much</h3>
+                            <div class="ui-grid-2">
+                                {% include "ui/field.html" with field=bonus_form.bonus_percent label="Bonus" unit="% of basic pay" hint="Needed when a bonus is on. A department's or an employee's own amount wins over it." %}
+                            </div>
+                        </div>
+                    </div>
+                    {% include "payroll/includes/rules_start.html" with form=bonus_form save="Save bonus" %}
+                </form>
+
+                {# A department's own attendance bonus (2026-11-04, payroll/attendance_bonus.py). #}
+                <div class="ui-card" id="bonus-departments">
+                    <div class="ui-card__head">
+                        <h2 class="ui-card__title">Attendance bonus by department</h2>
+                        <span class="ui-chip">{{ bonus_departments|length }} department{{ bonus_departments|length|pluralize }}</span>
+                    </div>
+                    <div class="ui-card__body">
+                        {% if bonus_note %}<div class="ui-message ui-message--{% if bonus_note.0 == "success" %}ok{% else %}error{% endif %} ui-message--inline">{{ bonus_note.1 }}</div>{% endif %}
+                        <p class="set-lead">Optional. Give a department its own % or a flat amount. Empty both boxes and save to go back to the company's %.</p>
+                    </div>
+                    <div class="table-wrap">
+                    <table class="table" data-local-table>
+                        <thead>
+                            <tr>
+                                <th>Department</th>
+                                <th>Branch</th>
+                                <th>Now</th>
+                                <th class="no-sort">Bonus %</th>
+                                <th class="no-sort">Or flat amount</th>
+                                <th class="no-sort"><span class="sr-only">Save</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for department in bonus_departments %}
+                                <tr>
+                                    <td>{{ department.name }}</td>
+                                    <td>{{ department.branch.name }}</td>
+                                    <td>
+                                        {% if department.bonus.percent is not None %}{{ department.bonus.percent|floatformat:"-2" }}%
+                                        {% elif department.bonus.amount is not None %}{{ department.bonus.amount|floatformat:"2g" }} {{ currency }}
+                                        {% else %}<span class="t-faint">The company's %</span>{% endif %}
+                                    </td>
+                                    <td>
+                                        <input class="input" form="bonus-dep-{{ department.pk }}" type="number" name="bonus_percent" min="0.01" max="100" step="0.01" inputmode="decimal" data-either="bonus_amount" value="{% if department.bonus.percent is not None %}{{ department.bonus.percent|floatformat:'-2' }}{% endif %}" aria-label="Bonus % for {{ department.name }}" style="max-width: 8rem">
+                                    </td>
+                                    <td>
+                                        <input class="input" form="bonus-dep-{{ department.pk }}" type="number" name="bonus_amount" min="0.01" step="0.01" inputmode="decimal" data-either="bonus_percent" value="{% if department.bonus.amount is not None %}{{ department.bonus.amount|floatformat:'-2' }}{% endif %}" aria-label="Flat amount for {{ department.name }}" style="max-width: 9rem">
+                                    </td>
+                                    <td>
+                                        <form method="post" id="bonus-dep-{{ department.pk }}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="section" value="bonus_department">
+                                            <input type="hidden" name="department" value="{{ department.pk }}">
+                                            <button class="ui-btn ui-btn--sm" type="submit">Save</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr><td colspan="6">No departments yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                </div>
+            </section>
+
+            {# ---------- Penalty rules ---------- #}
+            <section class="set-panel" id="penalty-rules">
+                <div class="ui-card">
+                    <div class="ui-card__head">
+                        <h2 class="ui-card__title">Penalty rules</h2>
+                        <a class="ui-btn ui-btn--main ui-btn--sm" href="{% url 'payroll:penalty_rule_create' %}">{% include "ui/icon.html" with name="plus" small=True %} Add penalty rule</a>
+                    </div>
+                    <div class="ui-card__body"><p class="set-lead">Extra cuts for coming late, leaving early, working short or being absent. With no rule here, nothing extra is cut.</p></div>
+                    {% if not penalty_rules %}
+                        <div class="empty server-table-empty">
+                            <div class="empty__title">No penalty rules</div>
+                            <div class="empty__text">Arriving late, leaving early, working short or an absent day cost nothing extra until you add a rule.</div>
+                        </div>
+                    {% endif %}
+                    {% if server_table or penalty_rules %}
                 <div class="table-wrap">
                     <table data-server-table data-orderable="{{ server_table.orderable }}" data-length="{{ server_table.page.paginator.per_page }}" data-start="{{ server_table.start }}" data-query="{{ server_table.query }}" class="table">
                         <colgroup>
@@ -168,251 +274,41 @@
                         </tbody>
                     </table>
                 </div>
-        {% include "base_template/includes/table_pagination.html" %}
-            {% else %}
-                <div class="empty">
-                    <div class="empty__title">
-                        No penalty rules
-                    </div>
-                    <div class="empty__text">
-                        Arriving late, leaving early, working short or an absent day cost nothing extra until you add a rule.
-                    </div>
-                </div>
-            {% endif %}
-        </div>
-
-        <div class="card">
-            <div class="card__head">
-                <h2>
-                    Change the rules
-                </h2>
-            </div>
-            <form method="post" novalidate>
-                {% csrf_token %}
-                <input type="hidden" name="section" value="rules">
-                <div class="card__body stack">
-                    {% if rules_form.non_field_errors %}
-                        <div class="alert alert--danger">
-                            {% for error in rules_form.non_field_errors %}
-                                {{ error }}
-                            {% endfor %}
-                        </div>
+                        {% include "base_template/includes/table_pagination.html" %}
                     {% endif %}
-                    <p class="field__help">
-                        Saving makes a new version from the 1st of the chosen month. A salary
-                        already generated for that month changes only when you regenerate it.
-                    </p>
-                    <div class="grid grid--2">
-                        {% include "leaves/includes/field.html" with field=rules_form.applies_month %}
-                        {% include "leaves/includes/field.html" with field=rules_form.applies_year %}
-                    </div>
-                    <div class="grid grid--2">
-                        {% include "leaves/includes/field.html" with field=rules_form.monthly_proration_method %}
-                        {% include "leaves/includes/field.html" with field=rules_form.monthly_divisor %}
-                        {% include "leaves/includes/field.html" with field=rules_form.absence_deduction_method %}
-                        {% include "leaves/includes/field.html" with field=rules_form.incomplete_day_treatment %}
-                    </div>
-                    <div class="stack">
-                        {% for field in rules_form %}
-                            {% if field.widget_type == "checkbox" and field.name != "allow_negative_net_pay" and "bonus_" not in field.name and "balance_" not in field.name %}
-                                <label class="check">
-                                    {{ field }}
-                                    <span>
-                                        {{ field.label }}
-                                    </span>
-                                </label>
+                </div>
+            </section>
+
+            {# ---------- Salary month (one box, 2026-10-26), currency and pay day ---------- #}
+            <section class="set-panel{% if open_section == "salary-month" %} is-open{% endif %}" id="salary-month">
+                <form class="ui-card" method="post" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" name="section" value="salary_month">
+                    <div class="ui-card__head"><h2 class="ui-card__title">Salary month</h2></div>
+                    <div class="ui-card__body">
+                        {% if salary_month_note %}<div class="ui-message ui-message--{% if salary_month_note.0 == "danger" %}error{% elif salary_month_note.0 == "success" %}ok{% else %}info{% endif %} ui-message--inline">{{ salary_month_note.1 }}</div>{% endif %}
+                        <p class="set-lead">
+                            {% if salary_start_day == 1 %}
+                                <strong>Salary months are calendar months</strong> (1st to the last day of the month).
+                            {% else %}
+                                <strong>Salary months run from the {{ salary_start_words.0 }} to the {{ salary_start_words.1 }} of the next month</strong>{% if salary_since %}, since {{ salary_since }}{% endif %}.
+                                A salary month is named after the month it ends in.
                             {% endif %}
-                        {% endfor %}
-                    </div>
-                    <div class="grid grid--2">
-                        {% include "leaves/includes/field.html" with field=rules_form.money_rounding_increment %}
-                        {% include "leaves/includes/field.html" with field=rules_form.money_rounding_mode %}
-                        {% include "leaves/includes/field.html" with field=rules_form.maximum_period_deduction_percent %}
-                    </div>
-                    <label class="check">
-                        {{ rules_form.allow_negative_net_pay }}
-                        <span>
-                            {{ rules_form.allow_negative_net_pay.label }}
-                        </span>
-                    </label>
-                    <h3 class="t-card-head" id="attendance-bonus">
-                        Attendance bonus
-                    </h3>
-                    <p class="field__help">
-                        Optional: a bonus for being present on every working day (or at least the days you set).
-                        Present days are Present (late included) and days without a check-out; any
-                        leave and an absence are not. Holidays and weekly offs are not working days. Nobody gets
-                        it for a month or week they joined or left in. It is added to the payslip after the
-                        penalties.
-                    </p>
-                    <div class="stack" data-bonus-settings>
-                        <label class="check">{{ rules_form.bonus_monthly }}<span>{{ rules_form.bonus_monthly.label }}</span></label>
-                        <div class="grid grid--2">
-                            {% include "leaves/includes/field.html" with field=rules_form.bonus_monthly_rule %}
-                            {% include "leaves/includes/field.html" with field=rules_form.bonus_monthly_days %}
-                        </div>
-                        <label class="check">{{ rules_form.bonus_weekly }}<span>{{ rules_form.bonus_weekly.label }}</span></label>
-                        <div class="grid grid--2">
-                            {% include "leaves/includes/field.html" with field=rules_form.bonus_weekly_rule %}
-                            {% include "leaves/includes/field.html" with field=rules_form.bonus_weekly_days %}
-                        </div>
-                        <label class="check">{{ rules_form.bonus_weekly_by_month }}<span>{{ rules_form.bonus_weekly_by_month.label }}</span></label>
-                        {% for error in rules_form.bonus_weekly_by_month.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
-                        <p class="field__help" data-only-one-note hidden>Weekly workers get the bonus every week or once a month, not both: the other one was switched off.</p>
-                        <div class="grid grid--2">
-                            {% include "leaves/includes/field.html" with field=rules_form.bonus_percent %}
-                        </div>
-                        <p class="field__help">
-                            Each department's own % or flat amount is set in <a href="#bonus-departments">Attendance bonus by department</a>
-                            below; one employee's on their Edit page, under Salary.
                         </p>
+                        <div class="ui-grid-2">
+                            {% include "ui/field.html" with field=salary_month_form.start_day %}
+                        </div>
                     </div>
-                    <h3 class="t-card-head" id="overtime-rules">
-                        Overtime
-                    </h3>
-                    <p class="field__help">
-                        Time after the shift's end is overtime. When the person scans out it is
-                        approved automatically; on the Overtime page you can pay fewer minutes or
-                        reject a day, and set when they left if they never scanned out. The hourly rate of monthly staff is one day's pay ÷ the
-                        shift's hours; of daily staff, the daily rate ÷ the shift's hours.
-                    </p>
-                    <div class="stack" id="hours-added-up">
-                        <label class="check">{{ rules_form.balance_hours_weekly }}<span>{{ rules_form.balance_hours_weekly.label }}</span></label>
-                        <label class="check">{{ rules_form.balance_hours_monthly }}<span>{{ rules_form.balance_hours_monthly.label }}</span></label>
-                        <p class="field__help">
-                            With this on, longer days first make up for late or missing hours, and only what is left
-                            is overtime. Example: an 8-hour shift, 5 days, worked 5 + 3 + 9½ + 12½ + 14 = 44 hours.
-                            40 were needed, so full pay and 4 hours of overtime. If the total is short, only the
-                            missing hours are not paid. An absent day stays unpaid, and work on a weekly off or
-                            holiday is paid on its own. All time after the shift counts, also before the shift's
-                            “overtime starts after” minutes. Late penalty rules, if you have any, still apply.
-                            Off: overtime is counted day by day.
-                        </p>
-                    </div>
-                    <div class="grid grid--2">
-                        {% include "leaves/includes/field.html" with field=rules_form.overtime_multiplier %}
-                        {% include "leaves/includes/field.html" with field=rules_form.holiday_overtime_multiplier %}
-                        {% include "leaves/includes/field.html" with field=rules_form.minimum_overtime_minutes %}
-                        {% include "leaves/includes/field.html" with field=rules_form.overtime_rounding_minutes %}
-                    </div>
-                </div>
-                <div class="card__foot">
-                    <button class="btn btn--primary" type="submit">
-                        Save rules
-                    </button>
-                </div>
-            </form>
-        </div>
-
-        {# A department's own attendance bonus (2026-11-04, payroll/attendance_bonus.py). #}
-        <div class="card" id="bonus-departments">
-            <div class="card__head">
-                <h2>
-                    Attendance bonus by department
-                </h2>
-                <span class="badge badge--neutral">{{ bonus_departments|length }} department{{ bonus_departments|length|pluralize }}</span>
-            </div>
-            <div class="card__body stack">
-                <p class="field__help">
-                    Optional: a department's own bonus, a % of basic pay <strong>or</strong> a flat amount for each
-                    bonus (a month's or a week's). It wins over the company's % above; one employee's own wins over
-                    it. Who gets a bonus at all is the rule above. Empty both and save to go back to the company's %.
-                    Any month you generate (or regenerate) uses what is set here.
-                </p>
-                {% if bonus_note %}
-                    <div class="alert alert--{{ bonus_note.0 }}">{{ bonus_note.1 }}</div>
-                {% endif %}
-                <div class="table-wrap">
-                    <table class="table" data-local-table>
-                        <thead>
-                            <tr>
-                                <th>Department</th>
-                                <th>Branch</th>
-                                <th>Now</th>
-                                <th class="no-sort">Bonus %</th>
-                                <th class="no-sort">Or flat amount</th>
-                                <th class="no-sort"><span class="sr-only">Save</span></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for department in bonus_departments %}
-                                <tr>
-                                    <td>{{ department.name }}</td>
-                                    <td>{{ department.branch.name }}</td>
-                                    <td>
-                                        {% if department.bonus.percent is not None %}{{ department.bonus.percent|floatformat:"-2" }}%
-                                        {% elif department.bonus.amount is not None %}{{ department.bonus.amount|floatformat:"2g" }} {{ currency }}
-                                        {% else %}<span class="t-faint">The company's %</span>{% endif %}
-                                    </td>
-                                    <td>
-                                        <input class="input" form="bonus-dep-{{ department.pk }}" type="number" name="bonus_percent" min="0.01" max="100" step="0.01" inputmode="decimal" data-either="bonus_amount" value="{% if department.bonus.percent is not None %}{{ department.bonus.percent|floatformat:'-2' }}{% endif %}" aria-label="Bonus % for {{ department.name }}" style="max-width: 8rem">
-                                    </td>
-                                    <td>
-                                        <input class="input" form="bonus-dep-{{ department.pk }}" type="number" name="bonus_amount" min="0.01" step="0.01" inputmode="decimal" data-either="bonus_percent" value="{% if department.bonus.amount is not None %}{{ department.bonus.amount|floatformat:'-2' }}{% endif %}" aria-label="Flat amount for {{ department.name }}" style="max-width: 9rem">
-                                    </td>
-                                    <td>
-                                        <form method="post" id="bonus-dep-{{ department.pk }}">
-                                            {% csrf_token %}
-                                            <input type="hidden" name="section" value="bonus_department">
-                                            <input type="hidden" name="department" value="{{ department.pk }}">
-                                            <button class="btn btn--ghost btn--sm" type="submit">Save</button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            {% empty %}
-                                <tr><td colspan="6">No departments yet.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        {# One box, edited any time (2026-10-26). #}
-        <div class="card" id="salary-month">
-            <div class="card__head">
-                <h2>
-                    Salary month
-                </h2>
-            </div>
-            <form method="post" novalidate>
-                {% csrf_token %}
-                <input type="hidden" name="section" value="salary_month">
-                <div class="card__body stack">
-                    {% if salary_month_note %}
-                        <div class="alert alert--{{ salary_month_note.0 }}">{{ salary_month_note.1 }}</div>
-                    {% endif %}
-                    <p>
-                        {% if salary_start_day == 1 %}
-                            <strong>Salary months are calendar months</strong> (1st to the last day of the month).
-                        {% else %}
-                            <strong>Salary months run from the {{ salary_start_words.0 }} to the {{ salary_start_words.1 }} of the next month</strong>{% if salary_since %}, since {{ salary_since }}{% endif %}.
-                            A salary month is named after the month it ends in.
-                        {% endif %}
-                    </p>
-                    <div class="grid grid--3">
-                        {% include "leaves/includes/field.html" with field=salary_month_form.start_day %}
-                    </div>
-                    <p class="t-faint">
-                        A change applies from {{ salary_first_free }}, the first salary month with no
-                        salary generated yet. Months already generated keep their dates.
-                    </p>
                     <div class="table-wrap">
                         <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Salary month</th>
-                                    <th>Covers</th>
-                                    <th class="numeric">Days</th>
-                                </tr>
-                            </thead>
+                            <thead><tr><th>Salary month</th><th>Covers</th><th class="numeric">Days</th></tr></thead>
                             <tbody>
                                 {% for row in salary_months_ahead %}
                                     <tr>
                                         <td>
                                             {{ row.name }}
-                                            {% if row.current %}<span class="badge badge--info">Now</span>{% endif %}
-                                            {% if row.changeover %}<span class="badge badge--warning">Changeover month</span>{% endif %}
+                                            {% if row.current %}<span class="ui-chip ui-chip--info">Now</span>{% endif %}
+                                            {% if row.changeover %}<span class="ui-chip ui-chip--wait">Changeover month</span>{% endif %}
                                         </td>
                                         <td>{{ row.first|date:"d M Y" }} - {{ row.last|date:"d M Y" }}</td>
                                         <td class="numeric">{{ row.days }}</td>
@@ -421,142 +317,63 @@
                             </tbody>
                         </table>
                     </div>
-                </div>
-                <div class="card__foot">
-                    <button class="btn btn--primary" type="submit">
-                        Save
-                    </button>
-                </div>
-            </form>
-        </div>
+                    <div class="ui-card__foot rules-start">
+                        <p class="rules-start__what">A change applies from {{ salary_first_free }}, the first month with no salary yet.</p>
+                        <button class="ui-btn ui-btn--main" type="submit">{% include "ui/icon.html" with name="check" small=True %} Save salary month</button>
+                    </div>
+                </form>
 
-        {# Weekly pay groups have their own page (2026-10-25). #}
-        <div class="card" id="pay-groups">
-            <div class="card__head">
-                <h2>
-                    Pay groups
-                </h2>
-                <a class="btn btn--ghost btn--sm" href="{% url 'payroll:pay_groups' %}">
-                    Open Pay groups
-                </a>
-            </div>
-            <div class="card__body">
-                <p class="t-faint">
-                    Who is paid every week instead of every month: the weekly groups and the
-                    departments and people in them are on the Pay groups page.
-                </p>
-            </div>
-        </div>
+                <form class="ui-card" method="post" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" name="section" value="general">
+                    <div class="ui-card__head"><h2 class="ui-card__title">Currency and pay day</h2></div>
+                    <div class="ui-card__body">
+                        {% if general_form.non_field_errors %}<div class="ui-message ui-message--error ui-message--inline">{{ general_form.non_field_errors }}</div>{% endif %}
+                        <div class="ui-grid-2">
+                            {% for field in general_form %}{% include "ui/field.html" %}{% endfor %}
+                        </div>
+                    </div>
+                    <div class="ui-card__foot ui-form-actions">
+                        <button class="ui-btn" type="submit">Save</button>
+                    </div>
+                </form>
+            </section>
 
-        <div class="card">
-            <div class="card__head">
-                <h2>
-                    General
-                </h2>
-            </div>
-            <form method="post" novalidate>
-                {% csrf_token %}
-                <input type="hidden" name="section" value="general">
-                <div class="card__body">
-                    {% if general_form.non_field_errors %}
-                        <div class="alert alert--danger">
-                            {% for error in general_form.non_field_errors %}
-                                {{ error }}
-                            {% endfor %}
+            {# ---------- History ---------- #}
+            <section class="set-panel" id="history">
+                <div class="ui-card">
+                    <div class="ui-card__head">
+                        <h2 class="ui-card__title">History</h2>
+                        <span class="ui-card__note">Every time the salary or overtime rules were saved</span>
+                    </div>
+                    {% if versions %}
+                        <div class="table-wrap">
+                            <table class="table" data-local-table>
+                                <thead><tr><th class="numeric">Version</th><th>Applies from</th><th>Until</th><th>Status</th><th>Saved by</th><th>Saved on</th></tr></thead>
+                                <tbody>
+                                    {% for version in versions %}
+                                        <tr>
+                                            <td class="numeric">{{ version.version_number }}</td>
+                                            <td>{{ version.effective_from|date:"F Y" }}</td>
+                                            <td>{% if version.status == "retired" %}—{% elif version.last_day %}{{ version.last_day|date:"F Y" }}{% else %}Open{% endif %}</td>
+                                            <td><span class="badge badge--{{ version.state.1 }}">{{ version.state.0 }}</span></td>
+                                            <td>{{ version.activated_by.email|default:"—" }}</td>
+                                            <td data-order="{{ version.activated_at|date:"U" }}">{{ version.activated_at|date:"d M Y" }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="empty">
+                            <div class="empty__title">No changes yet</div>
+                            <div class="empty__text">The company is on the standard rules. Each change you save is kept here.</div>
                         </div>
                     {% endif %}
-                    <div class="grid grid--2">
-                        {% for field in general_form %}
-                            {% include "leaves/includes/field.html" %}
-                        {% endfor %}
-                    </div>
                 </div>
-                <div class="card__foot">
-                    <button class="btn btn--primary" type="submit">
-                        Save
-                    </button>
-                </div>
-            </form>
-        </div>
-
-        <div class="card">
-            <div class="card__head">
-                <h2>
-                    History
-                </h2>
-                <span class="badge badge--neutral">
-                    {{ versions|length }}
-                </span>
-            </div>
-            {% if versions %}
-                <div class="table-wrap">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th class="numeric">
-                                    Version
-                                </th>
-                                <th>
-                                    Applies from
-                                </th>
-                                <th>
-                                    Until
-                                </th>
-                                <th>
-                                    Status
-                                </th>
-                                <th>
-                                    Saved by
-                                </th>
-                                <th class="numeric">
-                                    Saved on
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for version in versions %}
-                                <tr>
-                                    <td class="numeric">
-                                        {{ version.version_number }}
-                                    </td>
-                                    <td>
-                                        {{ version.effective_from|date:"F Y" }}
-                                    </td>
-                                    <td>
-                                        {% if version.status == "retired" %}
-                                            —
-                                        {% elif version.last_day %}
-                                            {{ version.last_day|date:"F Y" }}
-                                        {% else %}
-                                            Open
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <span class="badge badge--{{ version.state.1 }}">
-                                            {{ version.state.0 }}
-                                        </span>
-                                    </td>
-                                    <td>
-                                        {{ version.activated_by.email|default:"—" }}
-                                    </td>
-                                    <td class="numeric">
-                                        {{ version.activated_at|date:"d M Y" }}
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% else %}
-                <div class="empty">
-                    <div class="empty__title">
-                        No changes yet
-                    </div>
-                    <div class="empty__text">
-                        The company is on the standard rules. Change them above and each change is kept here.
-                    </div>
-                </div>
-            {% endif %}
+            </section>
         </div>
     </div>
+    {{ starts_words|json_script:"rules-starts" }}
+</div>
 {% endblock %}

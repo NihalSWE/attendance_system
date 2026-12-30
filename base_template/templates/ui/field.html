@@ -1,0 +1,22 @@
+{% comment %}
+    One form field in the ui-* look (2026-12-30): a tick is a switch with one
+    line under it, anything else a label, the box (its unit beside it) and a hint.
+    {% include "ui/field.html" with field=form.rate unit="minutes" hint="…" %}
+    label and hint replace the field's own; hint="" keeps the field's.
+{% endcomment %}
+<div class="field{% if field.errors %} ui-field--error{% endif %}">
+    {% if field.widget_type == "checkbox" %}
+        <label class="ui-switch" for="{{ field.id_for_label }}">
+            <span class="ui-switch__text">
+                <span class="ui-switch__label">{{ label|default:field.label }}</span>
+                {% if hint or field.help_text %}<span class="ui-switch__hint">{{ hint|default:field.help_text }}</span>{% endif %}
+            </span>
+            {{ field }}
+        </label>
+    {% else %}
+        <label class="field__label" for="{{ field.id_for_label }}">{{ label|default:field.label }}{% if field.field.required %} <span class="field__req">*</span>{% endif %}</label>
+        {% if unit %}<div class="ui-unit">{{ field }}<span class="ui-unit__label">{{ unit }}</span></div>{% else %}{{ field }}{% endif %}
+        {% if hint or field.help_text %}<span class="field__help">{{ hint|default:field.help_text }}</span>{% endif %}
+    {% endif %}
+    {% for error in field.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+</div>

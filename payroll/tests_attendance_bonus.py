@@ -166,19 +166,14 @@ class SettingsTests(BonusCase):
         page = self.client.get(url)
         self.assertContains(page, "Attendance bonus by department")
         self.assertContains(page, 'data-only-one="bonus_weekly_by_month"')
-        post = {"section": "rules", "applies_month": "8", "applies_year": "2026",
-                "monthly_proration_method": "fixed_30", "monthly_divisor": "30",
-                "absence_deduction_method": "day_fraction",
-                "incomplete_day_treatment": "pay_full", "money_rounding_increment": "0.01",
-                "money_rounding_mode": "half_up", "overtime_multiplier": "2",
-                "holiday_overtime_multiplier": "2", "minimum_overtime_minutes": "0",
-                "overtime_rounding_minutes": "0", "bonus_weekly": "on", "bonus_weekly_by_month": "on",
+        post = {"section": "bonus", "applies_month": "8", "applies_year": "2026",
+                "bonus_weekly": "on", "bonus_weekly_by_month": "on",
                 "bonus_monthly_rule": "all", "bonus_weekly_rule": "all", "bonus_percent": "10"}
         refused = self.client.post(url, post)
         self.assertContains(refused, "not both")
         post.pop("bonus_weekly_by_month")
         post.update(bonus_weekly_rule="min", bonus_weekly_days="5")
-        self.assertRedirects(self.client.post(url, post), url)
+        self.assertRedirects(self.client.post(url, post), url + "#attendance-bonus")
         from payroll.policy import rules_for
 
         rules = rules_for(self.company.pk, AUGUST)

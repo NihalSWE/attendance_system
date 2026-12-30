@@ -2,6 +2,7 @@
 (docs/api/90-salary.md)."""
 
 import datetime
+from decimal import Decimal
 
 from django.utils import timezone
 
@@ -72,6 +73,23 @@ class ComponentTests(SalaryApiTestCase):
         self.assertEqual(off.json()["status"], "inactive")
         listed = self.api("GET", f"/api/v1/employees/{self.rahim.pk}/components").json()
         self.assertEqual(listed["count"], 1)
+
+
+class RulesKeepTheBonusTests(SalaryApiTestCase):
+    def test_a_rules_change_keeps_the_attendance_bonus(self):
+        """It used to switch the bonus off (2026-12-30): the API has no bonus fields."""
+        from payroll import policy
+
+        first = timezone.localdate().replace(day=1)
+        policy.change_salary_rules(actor=self.admin_user, company_id=self.company.pk, values={
+            "effective_from": first, "bonus_monthly": True, "bonus_percent": Decimal("10"),
+            "bonus_monthly_days": 20})
+        changed = self.api("POST", "/api/v1/payroll/settings/rules",
+                           {"applies_from": f"{first:%Y-%m}", "overtime_multiplier": "1.5"})
+        self.assertLess(changed.status_code, 300, changed.content)
+        rules = policy.rules_for(self.company.pk, first)
+        self.assertEqual((rules.overtime_multiplier, rules.bonus_monthly, rules.bonus_percent,
+                          rules.bonus_monthly_days), (Decimal("1.5"), True, Decimal("10"), 20))
 
 
 class PenaltyRuleTests(SalaryApiTestCase):

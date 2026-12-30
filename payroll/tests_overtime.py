@@ -364,5 +364,7 @@ class ScreenTests(OvertimeBase):
     def test_settings_page_shows_overtime_fields(self):
         self.client.force_login(self.admin)
         page = self.client.get(reverse("payroll:salary_settings"))
-        self.assertContains(page, "Overtime pays (× the hourly rate)")
         self.assertContains(page, "Approved overtime pays 2× the hourly rate")
+        page = self.client.get(reverse("payroll:overtime_settings"))
+        self.assertContains(page, 'name="overtime_multiplier"')
+        self.assertContains(page, "× hourly pay")

@@ -42,7 +42,12 @@ class RoundingStepField(forms.TypedChoiceField):
 
 
 class SalaryRulesForm(StyledFormMixin, forms.Form):
-    """New salary rules from a month. Saving never edits the rules in force."""
+    """New salary rules from a month. Saving never edits the rules in force.
+
+    ``PART`` (2026-12-30): a subclass shows and saves only those rules, plus
+    the month; the service keeps the others as they are. The API uses all."""
+
+    PART = None
 
     applies_month = forms.TypedChoiceField(label="Applies from month", choices=MONTHS, coerce=int)
     applies_year = forms.TypedChoiceField(label="Year", coerce=int)
@@ -157,6 +162,12 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
 
     def __init__(self, *args, years=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self._set_up(years)
+        if self.PART is not None:
+            for name in set(self.fields) - {"applies_month", "applies_year", *self.PART}:
+                del self.fields[name]
+
+    def _set_up(self, years):
         for name in ("bonus_monthly_days", "bonus_weekly_days"):
             self.fields[name].widget.attrs["data-show-when"] = f"{name.replace('_days', '_rule')}:min"
         # Weekly workers: every week or once a month, never both (the page
@@ -230,9 +241,32 @@ class SalaryRulesForm(StyledFormMixin, forms.Form):
         data = dict(self.cleaned_data)
         data["effective_from"] = datetime.date(data.pop("applies_year"), data.pop("applies_month"), 1)
         for period in ("monthly", "weekly"):
-            if data.pop(f"bonus_{period}_rule") != "min":
+            if data.pop(f"bonus_{period}_rule", "min") != "min":
                 data[f"bonus_{period}_days"] = None
         return data
+
+
+class OvertimeRulesForm(SalaryRulesForm):
+    """Salary -> Overtime settings."""
+
+    PART = ("balance_hours_weekly", "balance_hours_monthly", "overtime_multiplier",
+            "holiday_overtime_multiplier", "minimum_overtime_minutes", "overtime_rounding_minutes")
+
+
+class PayRulesForm(SalaryRulesForm):
+    """Salary settings -> Pay and absence."""
+
+    PART = ("monthly_proration_method", "monthly_divisor", "absence_deduction_method",
+            "incomplete_day_treatment", "daily_paid_days_off", "hourly_paid_days_off",
+            "money_rounding_increment", "money_rounding_mode", "allow_negative_net_pay",
+            "maximum_period_deduction_percent")
+
+
+class BonusRulesForm(SalaryRulesForm):
+    """Salary settings -> Attendance bonus."""
+
+    PART = ("bonus_monthly", "bonus_monthly_rule", "bonus_monthly_days", "bonus_weekly",
+            "bonus_weekly_rule", "bonus_weekly_days", "bonus_weekly_by_month", "bonus_percent")
 
 
 def _month_fields(label):

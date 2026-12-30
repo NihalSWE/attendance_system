@@ -205,7 +205,8 @@ class SalaryRulesView(SalaryView):
         values = dict(data.validated_data)
         starts = _month_start(values.pop("applies_from"), "applies_from")
         base = SalaryRulesForm.initial_from(start, starts)
-        merged = {**{name: base[name] for name in RULE_NAMES}, **values}
+        # All of today's rules, the attendance bonus too, then what was sent.
+        merged = {**base, **values}
         form_input = _form_input(merged)
         form_input.update(applies_month=starts.month, applies_year=starts.year)
         names = {"applies_month": "applies_from", "applies_year": "applies_from"}

@@ -256,7 +256,11 @@ they are moved over. Colours come from tokens.css only.
     box-shadow: var(--shadow-sm);
     transition: transform var(--tr);
 }
-.ui-switch input:checked { background: var(--action); }
+/* The plain tick box's own tick and ink colour (.check__input) do not belong here. */
+.ui-switch input.check__input::before { content: none; }
+.ui-switch input:checked,
+.ui-switch input.check__input:checked,
+.ui-switch input.check__input:checked:hover:not(:disabled) { background: var(--action); border-color: var(--action); }
 .ui-switch input:checked::after { transform: translateX(18px); }
 .ui-switch input:focus-visible { outline: none; box-shadow: 0 0 0 var(--ring-width) var(--action-soft); }
 

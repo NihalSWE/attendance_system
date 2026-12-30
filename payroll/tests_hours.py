@@ -315,23 +315,20 @@ class MonthRunTests(WeekCase):
 class SettingsTests(WeekCase):
     def test_the_two_switches_on_the_page(self):
         self.client.force_login(self.admin)
-        url = reverse("payroll:salary_settings")
+        url = reverse("payroll:overtime_settings")
         page = self.client.get(url)
-        self.assertContains(page, "Weekly workers: add up the hours of the whole week")
-        self.assertContains(page, "Monthly staff: add up the hours of the whole month")
+        self.assertContains(page, "Weekly workers: add up the whole week")
+        self.assertContains(page, "Monthly staff: add up the whole month")
         self.assertNotContains(page, "A half day pays")
         response = self.client.post(url, {
-            "section": "rules", "applies_month": "8", "applies_year": "2026",
-            "monthly_proration_method": "fixed_30", "monthly_divisor": "30",
-            "absence_deduction_method": "day_fraction", "incomplete_day_treatment": "pay_full",
-            "money_rounding_increment": "1", "money_rounding_mode": "half_up",
+            "applies_month": "8", "applies_year": "2026",
             "balance_hours_weekly": "on", **OVERTIME_POST})
         self.assertRedirects(response, url)
         with use_company(self.company):
             version = PayrollPolicyVersion.objects.get()
         self.assertTrue(version.config("balance_hours_weekly"))
         self.assertFalse(version.config("balance_hours_monthly"))
-        self.assertContains(self.client.get(url), "Weekly workers over the week")
+        self.assertContains(self.client.get(reverse("payroll:salary_settings")), "Weekly workers over the week")
 
 
 class DayTests(WeekCase):

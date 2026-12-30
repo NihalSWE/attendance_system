@@ -174,7 +174,8 @@ class WeekPageTests(WeeklyCase):
         # The start day is chosen from a list, this week's already chosen.
         self.assertContains(page, '<option value="2026-08-08" selected>Sat 08 Aug 2026 (this week)</option>',
                             html=True)
-        self.assertContains(self.client.get(reverse("payroll:salary_settings")), "Open Pay groups")
+        self.assertContains(self.client.get(reverse("payroll:salary_settings")),
+                            f'href="{reverse("payroll:pay_groups")}">Pay groups')
 
     def test_adding_a_group(self):
         response = self.post(section="group_add", name="Night shift", week_start="0")

@@ -241,8 +241,13 @@ def _snapshot(version):
 
 
 @transaction.atomic
-def change_salary_rules(*, actor, company_id, values):
+def change_salary_rules(*, actor, company_id, values, keep_rest=False):
     """Save new salary rules from the 1st of a month.
+
+    ``keep_rest``: ``values`` is one part of the rules (the Overtime settings
+    page, or one section of Salary settings); every rule it does not name
+    stays as it is in the version before. Without it an unnamed rule goes
+    back to its standard value.
 
     - A version already in force then is closed the day before.
     - A version that starts on that same month is replaced (retired): saving
@@ -288,6 +293,9 @@ def change_salary_rules(*, actor, company_id, values):
         number = (
             Version.objects.filter(code=RULES_CODE).aggregate(top=Max("version_number"))["top"] or 0
         ) + 1
+        if keep_rest and before is not None:
+            values = {**{field: getattr(before, field) for field in RULE_FIELDS},
+                      **{field: before.config(field) for field in CONFIG_FIELDS}, **values}
         config = {field: values[field] for field in CONFIG_FIELDS if field in values}
         if config.get("bonus_percent") not in (None, ""):
             config["bonus_percent"] = plain(config["bonus_percent"])

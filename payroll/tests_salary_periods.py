@@ -124,7 +124,7 @@ class PeriodPageTests(PeriodCase):
         response = self.client.post(url, {"section": "salary_month", "start_day": "26"})
         self.assertRedirects(response, f"{url}#salary-month", fetch_redirect_response=False)
         page = self.client.get(url)
-        self.assertContains(page, "alert alert--success\">Saved. From ")
+        self.assertContains(page, "ui-message--ok ui-message--inline\">Saved. From ")
         self.assertContains(page, "Salary months run from the 26th to the 25th of the next month")
         self.assertContains(page, '<option value="26" selected>26th - from the 26th to the 25th')
         # Saving the same again changes nothing, and says so.
@@ -134,7 +134,7 @@ class PeriodPageTests(PeriodCase):
     def test_a_wrong_day_is_said_at_the_top(self):
         url = reverse("payroll:salary_settings")
         self.client.post(url, {"section": "salary_month", "start_day": "31"})
-        self.assertContains(self.client.get(url), "alert alert--danger\">Select a valid choice.")
+        self.assertContains(self.client.get(url), "ui-message--error ui-message--inline\">Select a valid choice.")
 
     def test_the_salary_page_says_what_the_month_covers(self):
         self.set_day(26)
